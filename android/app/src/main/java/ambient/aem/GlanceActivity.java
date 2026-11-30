@@ -360,8 +360,10 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         badge.setVisibility(stacked ? View.VISIBLE : View.GONE);
         badge.setText(it.count > 99 ? "99+" : String.valueOf(it.count));
         badge.setLayoutParams(bl);
-        badge.setTranslationX(half * 0.78f);
-        badge.setTranslationY(-half * 0.78f);
+        // on the icon's top-right corner (centre just inside it); on a round photo, on its edge
+        float corner = showPhoto ? half * 0.80f : half - sx(6);
+        badge.setTranslationX(corner);
+        badge.setTranslationY(-corner);
 
         String t = stacked ? it.count + " Notifications" : it.sysHidden ? "Notification" : it.title;
         title.setText(t);

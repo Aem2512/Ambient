@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.3
+- The red count badge sits on the icon's top-right corner instead of over the icon (on the edge of a round contact photo).
+
 ## 1.1.2
 - Update notifications: when an automatic check finds a new version you get one notification; tapping it opens the Updates page.
 - Automatic Check: every day, 2 days (new default), 5 days or a week, or off.

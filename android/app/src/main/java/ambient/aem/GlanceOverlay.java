@@ -360,8 +360,10 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         badge.setVisibility(stacked ? View.VISIBLE : View.GONE);
         badge.setText(it.count > 99 ? "99+" : String.valueOf(it.count));
         badge.setLayoutParams(bl);
-        badge.setTranslationX(half * 0.78f);
-        badge.setTranslationY(-half * 0.78f);
+        // on the icon's top-right corner (centre just inside it); on a round photo, on its edge
+        float corner = showPhoto ? half * 0.80f : half - sx(6);
+        badge.setTranslationX(corner);
+        badge.setTranslationY(-corner);
 
         // stacked messages keep the sender (photo, name, latest message); other apps read "N Notifications"
         boolean sum = stacked && !showPhoto;
