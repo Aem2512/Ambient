@@ -21,8 +21,7 @@ final class Tester {
             "com.instagram.android", "com.discord", "com.snapchat.android"};
 
     /** contact: a message from a person, with a contact photo and the chat app's icon as a badge. */
-    /** Returns true when the phone refused to lock itself: the user should press the power button. */
-    static boolean send(Context c, boolean contact) {
+    static void send(Context c, boolean contact) {
         Context app = c.getApplicationContext();
         float dp = app.getResources().getDisplayMetrics().density;
         Item it = new Item();
@@ -51,26 +50,8 @@ final class Tester {
         it.icon = Icons.appIcon(app, pkg, Math.round(160 * dp));
         it.accent = Icons.accent(0, it.icon);
         P.log(app, (contact ? "contact test with " : "test with ") + pkg);
-        // The test appears once the screen is off, like a real notification: Ambient locks the phone
-        // itself when it may, otherwise it waits (20 s) for the power button.
-        Handler h = new Handler(Looper.getMainLooper());
-        final android.content.BroadcastReceiver[] rx = new android.content.BroadcastReceiver[1];
-        rx[0] = new android.content.BroadcastReceiver() {
-            @Override public void onReceive(Context x, Intent i) {
-                try { app.unregisterReceiver(this); } catch (Throwable ignored) {}
-                rx[0] = null;
-                h.postDelayed(() -> GlanceActivity.show(app, it), 1200);
-            }
-        };
-        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
-        if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(rx[0], f, Context.RECEIVER_NOT_EXPORTED);
-        else app.registerReceiver(rx[0], f);
-        h.postDelayed(() -> {
-            if (rx[0] != null) { try { app.unregisterReceiver(rx[0]); } catch (Throwable ignored) {} rx[0] = null; }
-        }, 20000);
-        boolean locked = SleepService.sleep();
-        P.log(app, "test: " + (locked ? "screen locked by Ambient" : "lock refused, waiting for the power button"));
-        return !locked;
+        if (SleepService.sleep()) new Handler(Looper.getMainLooper()).postDelayed(() -> GlanceActivity.show(app, it), 1300);
+        else GlanceActivity.show(c, it);
     }
 
     /** A stand-in contact photo: soft gradient circle with initials. */

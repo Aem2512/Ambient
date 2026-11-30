@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+- A red warning at the top of Settings when something Ambient needs is off (Notification Access, Accessibility, Battery), e.g. after Phone Manager switches Accessibility off. Tap it to open the setup guide; the × hides it until a different permission goes missing.
+- Send Test Notification is back to how it was (locks the phone, then shows the test).
+
 ## 0.9.1
 - New setup guide on first launch: every permission with what it is for, plus how to keep ColorOS (Phone Manager, battery, auto launch) from blocking Ambient.
 - Advanced: Show Setup Guide and Reset App Settings (tap twice).

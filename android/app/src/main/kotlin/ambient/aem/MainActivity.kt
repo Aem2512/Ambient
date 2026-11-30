@@ -25,6 +25,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -105,10 +107,8 @@ class MainActivity : ComponentActivity() {
 
 private enum class Screen { Guide, Main, Content, Packs, Shape, Advanced, Tuning, Log }
 
-/** "Press the power button": shown on the test rows when the phone refused to lock itself. */
-private val lockHint = mutableStateOf(false)
 
-private fun test(ctx: Context, contact: Boolean) { lockHint.value = Tester.send(ctx, contact) }
+private fun test(ctx: Context, contact: Boolean) = Tester.send(ctx, contact)
 
 @Composable
 private fun SettingsApp(tick: Int) {
@@ -118,7 +118,6 @@ private fun SettingsApp(tick: Int) {
         if (screen == Screen.Guide) P.set(ctx, P.GUIDE_DONE, true)
         screen = if (screen == Screen.Log || screen == Screen.Tuning) Screen.Advanced else Screen.Main
     }
-    LaunchedEffect(lockHint.value) { if (lockHint.value) { delay(15000); lockHint.value = false } }
     COUI17Theme(platformMaterials = true) {
         BackHandler(enabled = screen != Screen.Main) { back() }
         Box(Modifier.fillMaxSize().background(pageContainerColor())) {
@@ -224,8 +223,19 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
     var iconSize by remember { mutableIntStateOf(P.iconSize(ctx)) }
     var textSize by remember { mutableIntStateOf(P.textSize(ctx)) }
 
+    val missing = remember(tick) { missingNames(perms) }
+    var warnGone by remember(tick) { mutableStateOf(P.sp(ctx).getString("warnDismissed", "") == missing) }
     Page(title = "Ambient", immersive = true) {
         PageList {
+            if (missing.isNotEmpty() && !warnGone) {
+                item {
+                    PermissionWarning(
+                        missing = missing,
+                        onFix = { go(Screen.Guide) },
+                        onDismiss = { P.sp(ctx).edit().putString("warnDismissed", missing).apply(); warnGone = true },
+                    )
+                }
+            }
             if (!perms.all) {
                 item { SectionHeader("Setup") }
                 item {
@@ -321,7 +331,6 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     ArrowPreference(
                         title = "Send Test Notification",
                         cardListPosition = cardListPositionOf(0, 2),
-                        statusText = if (lockHint.value) "Press the power button" else null,
                         onClick = { test(ctx, false) },
                     )
                     ArrowPreference(
@@ -341,6 +350,47 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- missing-permission warning
+
+/** The permissions Ambient cannot work without, by name (empty when all is well). */
+private fun missingNames(p: Perms): String = listOfNotNull(
+    if (!p.listener) "Notification Access" else null,
+    if (!p.a11y) "Accessibility" else null,
+    if (!p.battery) "Battery: Unrestricted" else null,
+).joinToString(", ")
+
+/**
+ * A red notice at the top of Settings while something Ambient needs is switched off (ColorOS Phone
+ * Manager may turn Accessibility off by itself). Tap it to open the setup guide; the × hides it
+ * until a different permission goes missing.
+ */
+@Composable
+private fun PermissionWarning(missing: String, onFix: () -> Unit, onDismiss: () -> Unit) {
+    val red = Color(0xFFE5483B)
+    androidx.compose.foundation.layout.Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageDefaults.CardGutter)
+            .padding(bottom = PageDefaults.GroupSpacing)
+            .background(red.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .clickable { onFix() },
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Box(Modifier.padding(start = 14.dp).size(width = 4.dp, height = 44.dp).background(red, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 14.dp)) {
+            Text(text = "Ambient can't work right now", color = red, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+            Text(text = "Off: $missing. Phone Manager may have switched it off. Tap to fix.", fontSize = 13.sp)
+        }
+        Box(
+            Modifier.size(48.dp).clickable { onDismiss() },
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            Text(text = "✕", color = red, fontSize = 16.sp)
         }
     }
 }
@@ -431,8 +481,6 @@ private fun GuidePage(tick: Int, done: () -> Unit) {
                 GroupCard {
                     ArrowPreference(
                         title = "Send Test Notification",
-                        summary = "Ambient locks the phone, then the test appears.",
-                        statusText = if (lockHint.value) "Press the power button" else null,
                         cardListPosition = cardListPositionOf(0, 2),
                         onClick = { test(ctx, false) },
                     )
@@ -690,7 +738,6 @@ private fun TuningPage(back: () -> Unit) {
                     ArrowPreference(
                         title = "Send Test Notification",
                         cardListPosition = cardListPositionOf(0, 3),
-                        statusText = if (lockHint.value) "Press the power button" else null,
                         onClick = { test(ctx, false) },
                     )
                     ArrowPreference(
