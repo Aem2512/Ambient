@@ -78,7 +78,8 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     private Item item;
     private float p;            // 0 = hidden, 1 = fully shown
     private float reveal;       // 0 = covered, 1 = lock screen visible (dismiss)
-    private ValueAnimator anim, revealAnim;
+    private ValueAnimator anim, revealAnim, dimAnim;
+    private float shadeFrom;   // black cover at the start of a reveal (after a sleep fade was interrupted)
     private int lastBlur = -1;
     private float bgIn;
     private boolean leaving, waved;
@@ -350,8 +351,12 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             boolean wasLeaving = leaving;
             leaving = false;
             if (revealAnim != null) revealAnim.cancel();
+            float dimmed = shade.getAlpha();
+            boolean wasDimming = blurMode && wasLeaving && dimmed > 0.01f;
             reveal = 0;
+            shadeFrom = 0;
             applyReveal();
+            if (wasDimming) { shade.setAlpha(dimmed); fadeShade(0f, 320, null); }
             armTimeout();
             if (item != null && item.pkg.equals(it.pkg) && !wasLeaving && p > 0.5f) {
                 boolean grew = it.count > item.count;
@@ -453,7 +458,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     private void applyReveal() {
         float r = reveal;
         if (blurMode) {
-            shade.setAlpha(0);
+            shade.setAlpha(shadeFrom * (1 - r));
             scrim.setAlpha(Math.round(255 * (1 - r)));
             if (glow != null) glow.setAlpha(1 - r);
             if (vignette != null) vignette.setAlpha(1 - r);
@@ -482,13 +487,22 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         leaving = true;
         h.removeCallbacks(timeoutRun);
         if (toSleep) {
-            animateTo(0, OUT_MS, () -> {
+            Runnable sleep = () -> {
                 SleepService.sleep();
                 h.postDelayed(this::finishNow, 150);
-            });
+            };
+            if (blurMode) {
+                // the blurred wallpaper dims to black with the content, then the screen goes off
+                animateTo(0, OUT_MS, null);
+                fadeShade(1f, OUT_MS + 260, sleep);
+            } else {
+                animateTo(0, OUT_MS, sleep);
+            }
             return;
         }
         animateTo(0, OUT_MS, null);
+        if (dimAnim != null) { dimAnim.removeAllListeners(); dimAnim.cancel(); }
+        shadeFrom = blurMode ? shade.getAlpha() : 0f;
         if (revealAnim != null) revealAnim.cancel();
         revealAnim = ValueAnimator.ofFloat(reveal, 1);
         revealAnim.setDuration(Math.max(1, Math.round(OUT_MS * 1.2f * (1 - reveal))));
@@ -500,6 +514,20 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) finishNow(); }
         });
         revealAnim.start();
+    }
+
+    private void fadeShade(float to, int ms, Runnable end) {
+        if (dimAnim != null) { dimAnim.removeAllListeners(); dimAnim.cancel(); }
+        dimAnim = ValueAnimator.ofFloat(shade.getAlpha(), to);
+        dimAnim.setDuration(ms);
+        dimAnim.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
+        dimAnim.addUpdateListener(a -> shade.setAlpha((float) a.getAnimatedValue()));
+        if (end != null) dimAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+            boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) end.run(); }
+        });
+        dimAnim.start();
     }
 
     private void finishNow() {
