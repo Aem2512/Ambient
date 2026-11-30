@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+- The ambient screen is now a layer over the lock screen instead of a window that hides it, like ShortLook on iOS. Face and fingerprint unlock keep running underneath: when they recognise you, Ambient fades away and you are unlocked.
+- Blurred Background now blurs the real lock screen behind it (clock, wallpaper, Noctis).
+- Power button while it shows: it closes at once.
+- Advanced > Classic Mode switches back to the old full-screen window if your phone has trouble with the layer.
+- The Noctis wave also works with the layer (needs Noctis 1.2.9).
+
 ## 0.8.0
 - New Advanced > Fine Tuning page: sliders for blur strength and darkness, vignette edge darkness, width and falloff, the blur and dim behind Noctis, icon-to-text spacing, and appear / dismiss durations. Includes test buttons and Reset to Defaults.
 - Vignette starts darker at the screen edge (60% instead of 48%).

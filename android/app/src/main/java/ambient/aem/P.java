@@ -24,6 +24,7 @@ final class P {
     static final String ICON_PACK = "iconPack";
     static final String HIDE_ICON = "hideIcon";
     static final String DEBUG = "debug";
+    static final String CLASSIC = "classic";
     static final String CONTENT_ALL = "contentAll";
     static final String CONTENT_OFF = "contentOff";
     static final String ICON_SIZE = "iconSize";

@@ -45,6 +45,8 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     /** Launch (or update) the ambient screen. */
     static void show(Context c, Item it) {
+        // Default: a layer over the lock screen (face / fingerprint unlock keep working underneath).
+        if (!P.on(c, P.CLASSIC) && SleepService.instance != null) { GlanceOverlay.show(SleepService.instance, it); return; }
         GlanceActivity g = live;
         if (g != null) { g.post(it); return; }
         pending = it;
@@ -577,6 +579,12 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         } catch (Throwable t) {
             P.log(this, "wave failed: " + t);
         }
+        // and as a broadcast, which works from any window (Noctis 1.2.9+ listens for it)
+        try {
+            float w = Math.max(1, decor.getWidth()), hh = Math.max(1, decor.getHeight());
+            sendBroadcast(new Intent("voidzen.aem.WAVE").setPackage("voidzen.aem")
+                    .putExtra("x", x / w).putExtra("y", y / hh));
+        } catch (Throwable ignored) {}
     }
 
     /**

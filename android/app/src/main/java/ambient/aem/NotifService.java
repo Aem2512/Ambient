@@ -57,8 +57,10 @@ public class NotifService extends NotificationListenerService {
         if (it.sysHidden) { it.title = ""; it.text = ""; it.photo = null; }   // never even kept in memory
         P.log(this, "candidate " + pkg + " count " + it.count + (it.sysHidden ? " (content hidden by Android)" : ""));
 
+        GlanceOverlay ov = GlanceOverlay.live;
+        if (ov != null) { ov.post(it); return; }       // already showing: stack or replace
         GlanceActivity live = GlanceActivity.live;
-        if (live != null) { live.post(it); return; }   // already showing: stack or replace
+        if (live != null) { live.post(it); return; }
 
         if (!P.on(this, P.WATCH) && Watch.connected(this)) { P.log(this, "skip: smartwatch connected"); return; }
         gate(() -> GlanceActivity.show(this, it));

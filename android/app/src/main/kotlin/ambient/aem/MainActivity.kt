@@ -603,9 +603,13 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit) {
         PageList {
             item {
                 GroupCard {
-                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 2))
+                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 3))
                     PrefSwitch(
-                        "Debug Logging", P.DEBUG, cardListPositionOf(1, 2),
+                        "Classic Mode", P.CLASSIC, cardListPositionOf(1, 3),
+                        summary = "A full-screen window instead of a layer over the lock screen. Face and fingerprint unlock then wait until it is dismissed.",
+                    )
+                    PrefSwitch(
+                        "Debug Logging", P.DEBUG, cardListPositionOf(2, 3),
                         summary = "Only app names and events, never what a notification says. Erased when turned off.",
                     ) { on -> if (!on) P.clearLog(ctx) }
                 }
