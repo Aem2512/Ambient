@@ -68,7 +68,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     private boolean blurMode, blurOk;
     private int maxBlur;
 
-    private View shade, glow;
+    private View shade, glow, vignette;
     private LinearLayout content;
     private FrameLayout imgFrame;
     private ImageView main, small;
@@ -188,6 +188,11 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             glow = new View(this);
             glow.setBackground(wallpaperGlow());
             root.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+        }
+        if (blurMode) {
+            // a short dark edge that melts the blurred wallpaper into the phone's black bezel
+            vignette = new Vignette(this, 30 * dp);
+            root.addView(vignette, new FrameLayout.LayoutParams(-1, -1));
         }
         shade = new View(this);
         shade.setBackgroundColor(Color.BLACK);
@@ -451,6 +456,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             shade.setAlpha(0);
             scrim.setAlpha(Math.round(255 * (1 - r)));
             if (glow != null) glow.setAlpha(1 - r);
+            if (vignette != null) vignette.setAlpha(1 - r);
             setWindowBlur(Math.round((1 - r) * maxBlur));
         } else {
             shade.setAlpha(1 - r);
@@ -521,6 +527,52 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             P.log(this, "wave sent at " + x + "," + y);
         } catch (Throwable t) {
             P.log(this, "wave failed: " + t);
+        }
+    }
+
+    /**
+     * Black at the very edge of the screen, clear [edge] px in, following the display's own rounded
+     * corners. Built once as a small alpha mask and drawn stretched (it is a soft gradient, so this
+     * costs nothing to draw per frame).
+     */
+    static final class Vignette extends View {
+        private final float edge;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.Rect dst = new android.graphics.Rect();
+        private android.graphics.Bitmap mask;
+
+        Vignette(Context c, float edge) {
+            super(c);
+            this.edge = edge;
+            paint.setColor(Color.BLACK);
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            if (w <= 0 || h <= 0) return;
+            float radius = 44 * getResources().getDisplayMetrics().density;
+            try {
+                WindowInsets in = getRootWindowInsets();
+                android.view.RoundedCorner rc = in == null ? null : in.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+                if (rc != null && rc.getRadius() > 0) radius = rc.getRadius();
+            } catch (Throwable ignored) {}
+            float s = 0.25f;   // quarter-resolution mask, stretched smoothly
+            int bw = Math.max(1, Math.round(w * s)), bh = Math.max(1, Math.round(h * s));
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ALPHA_8);
+            android.graphics.Canvas cv = new android.graphics.Canvas(b);
+            cv.drawColor(Color.BLACK);
+            android.graphics.Paint hole = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            hole.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT));
+            float e = edge * s, half = e * 0.5f, r = Math.max(0f, radius * s - half);
+            hole.setMaskFilter(new android.graphics.BlurMaskFilter(half, android.graphics.BlurMaskFilter.Blur.NORMAL));
+            cv.drawRoundRect(new android.graphics.RectF(half, half, bw - half, bh - half), r, r, hole);
+            mask = b;
+            dst.set(0, 0, w, h);
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas c) {
+            if (mask != null) c.drawBitmap(mask, null, dst, paint);
         }
     }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.2
+- Blurred Background: a short, soft black vignette at the screen edges, following the display's rounded corners, so the blurred wallpaper melts into the phone's black bezel.
+
 ## 0.5.1
 - Timeout now moves in half-second steps (2, 2.5, 3 ... 10 s).
 - Smaller gap between the icon and the text under it.
