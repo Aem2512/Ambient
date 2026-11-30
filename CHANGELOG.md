@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+- New setup guide on first launch: every permission with what it is for, plus how to keep ColorOS (Phone Manager, battery, auto launch) from blocking Ambient.
+- Advanced: Show Setup Guide and Reset App Settings (tap twice).
+- Send Test Notification locks the phone first and shows the test once the screen is off, like a real notification. If the phone refuses to lock itself, the row says "Press the power button".
+
 ## 0.9.0
 - The ambient screen is now a layer over the lock screen instead of a window that hides it, like ShortLook on iOS. Face and fingerprint unlock keep running underneath: when they recognise you, Ambient fades away and you are unlocked.
 - Blurred Background now blurs the real lock screen behind it (clock, wallpaper, Noctis).

@@ -25,6 +25,7 @@ final class P {
     static final String HIDE_ICON = "hideIcon";
     static final String DEBUG = "debug";
     static final String CLASSIC = "classic";
+    static final String GUIDE_DONE = "guideDone";
     static final String CONTENT_ALL = "contentAll";
     static final String CONTENT_OFF = "contentOff";
     static final String ICON_SIZE = "iconSize";
@@ -47,6 +48,9 @@ final class P {
     }
 
     static boolean on(Context c, String key) { return sp(c).getBoolean(key, def(key)); }
+    /** Reset App Settings: every setting back to its default (the setup guide shows again). */
+    static void resetAll(Context c) { sp(c).edit().clear().apply(); }
+
     static void set(Context c, String key, boolean v) { sp(c).edit().putBoolean(key, v).apply(); }
     /** Timeout in ms (half-second steps; older versions stored whole seconds under "timeout"). */
     static int timeout(Context c) { return sp(c).getInt("timeoutMs", sp(c).getInt(TIMEOUT, 5) * 1000); }

@@ -82,6 +82,8 @@ import io.github.tianli0.coui17.patterns.pageListPadding
 import io.github.tianli0.coui17.patterns.pageScroll
 import io.github.tianli0.coui17.patterns.rememberPageListState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -101,12 +103,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Content, Packs, Shape, Advanced, Tuning, Log }
+private enum class Screen { Guide, Main, Content, Packs, Shape, Advanced, Tuning, Log }
+
+/** "Press the power button": shown on the test rows when the phone refused to lock itself. */
+private val lockHint = mutableStateOf(false)
+
+private fun test(ctx: Context, contact: Boolean) { lockHint.value = Tester.send(ctx, contact) }
 
 @Composable
 private fun SettingsApp(tick: Int) {
-    var screen by rememberSaveable { mutableStateOf(Screen.Main) }
-    val back = { screen = if (screen == Screen.Log || screen == Screen.Tuning) Screen.Advanced else Screen.Main }
+    val ctx = LocalContext.current
+    var screen by rememberSaveable { mutableStateOf(if (P.on(ctx, P.GUIDE_DONE)) Screen.Main else Screen.Guide) }
+    val back = {
+        if (screen == Screen.Guide) P.set(ctx, P.GUIDE_DONE, true)
+        screen = if (screen == Screen.Log || screen == Screen.Tuning) Screen.Advanced else Screen.Main
+    }
+    LaunchedEffect(lockHint.value) { if (lockHint.value) { delay(15000); lockHint.value = false } }
     COUI17Theme(platformMaterials = true) {
         BackHandler(enabled = screen != Screen.Main) { back() }
         Box(Modifier.fillMaxSize().background(pageContainerColor())) {
@@ -123,10 +135,11 @@ private fun SettingsApp(tick: Int) {
                 ) { s ->
                     when (s) {
                         Screen.Main -> MainPage(tick) { screen = it }
+                        Screen.Guide -> GuidePage(tick) { back() }
                         Screen.Content -> ContentPage(back)
                         Screen.Packs -> PacksPage(back)
                         Screen.Shape -> ShapePage(back)
-                        Screen.Advanced -> AdvancedPage(back) { screen = it }
+                        Screen.Advanced -> AdvancedPage(back, { screen = it }) { P.resetAll(ctx); screen = Screen.Guide }
                         Screen.Log -> LogPage(back)
                         Screen.Tuning -> TuningPage(back)
                     }
@@ -308,13 +321,14 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     ArrowPreference(
                         title = "Send Test Notification",
                         cardListPosition = cardListPositionOf(0, 2),
-                        onClick = { Tester.send(ctx, false) },
+                        statusText = if (lockHint.value) "Press the power button" else null,
+                        onClick = { test(ctx, false) },
                     )
                     ArrowPreference(
                         title = "Send Test Message",
                         summary = "From a contact, with photo and app badge",
                         cardListPosition = cardListPositionOf(1, 2),
-                        onClick = { Tester.send(ctx, true) },
+                        onClick = { test(ctx, true) },
                     )
                 }
             }
@@ -324,6 +338,108 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         title = "Advanced",
                         cardListPosition = cardListPositionOf(0, 1),
                         onClick = { go(Screen.Advanced) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- setup guide
+
+private fun openPhoneManager(ctx: Context) {
+    for (pkg in listOf("com.coloros.phonemanager", "com.oplus.phonemanager", "com.oppo.safe")) {
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: continue
+        try { ctx.startActivity(i); return } catch (_: Exception) {}
+    }
+    open(ctx, Intent(Settings.ACTION_SETTINGS))
+}
+
+@Composable
+private fun GuidePage(tick: Int, done: () -> Unit) {
+    val ctx = LocalContext.current
+    val perms = remember(tick) { readPerms(ctx) }
+    val pkgUri = Uri.parse("package:" + ctx.packageName)
+    val appInfo = { open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)) }
+    fun st(ok: Boolean) = if (ok) "On" else "Set up"
+    Page(title = "Set Up Ambient", immersive = true) {
+        PageList {
+            item { SectionHeader("1  Permissions") }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Notification Access",
+                        summary = "To see new notifications. Nothing ever leaves your phone.",
+                        statusText = st(perms.listener),
+                        cardListPosition = cardListPositionOf(0, 5),
+                        onClick = { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                    )
+                    ArrowPreference(
+                        title = "Allow Restricted Settings",
+                        summary = "Android blocks the next step for apps not from the Play Store. In App Info, tap ⋮ (top right), then Allow restricted settings.",
+                        cardListPosition = cardListPositionOf(1, 5),
+                        onClick = appInfo,
+                    )
+                    ArrowPreference(
+                        title = "Accessibility",
+                        summary = "Lets Ambient appear over the lock screen and wake or lock the screen. It reads nothing on your screen.",
+                        statusText = st(perms.a11y),
+                        cardListPosition = cardListPositionOf(2, 5),
+                        onClick = { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    )
+                    ArrowPreference(
+                        title = "Battery: Unrestricted",
+                        summary = "So the system does not stop Ambient in the background.",
+                        statusText = st(perms.battery),
+                        cardListPosition = cardListPositionOf(3, 5),
+                        onClick = { open(ctx, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri)) },
+                    )
+                    ArrowPreference(
+                        title = "Nearby Devices (optional)",
+                        summary = "Only to know when a smartwatch is connected.",
+                        statusText = st(perms.bt),
+                        cardListPosition = cardListPositionOf(4, 5),
+                        onClick = { (ctx as? ComponentActivity)?.requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1) },
+                    )
+                }
+            }
+            item { SectionHeader("2  Keep ColorOS from blocking it") }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Phone Manager",
+                        summary = "Phone Manager may warn about Ambient or switch it off, because it uses Accessibility. If it does, open the warning, choose to trust or allow Ambient, then turn Ambient back on in Accessibility.",
+                        cardListPosition = cardListPositionOf(0, 3),
+                        onClick = { openPhoneManager(ctx) },
+                    )
+                    ArrowPreference(
+                        title = "Background Activity",
+                        summary = "In App Info › Battery usage, turn on Allow background activity and Allow auto launch, so ColorOS does not close Ambient.",
+                        cardListPosition = cardListPositionOf(1, 3),
+                        onClick = appInfo,
+                    )
+                    ArrowPreference(
+                        title = "System Notification Wake",
+                        summary = "Turn off the system's own option that wakes the screen for notifications, so it does not fight Ambient.",
+                        cardListPosition = cardListPositionOf(2, 3),
+                        onClick = { open(ctx, Intent(Settings.ACTION_DISPLAY_SETTINGS)) },
+                    )
+                }
+            }
+            item { SectionHeader("3  Try it") }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Send Test Notification",
+                        summary = "Ambient locks the phone, then the test appears.",
+                        statusText = if (lockHint.value) "Press the power button" else null,
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { test(ctx, false) },
+                    )
+                    ArrowPreference(
+                        title = "Done",
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = done,
                     )
                 }
             }
@@ -574,12 +690,13 @@ private fun TuningPage(back: () -> Unit) {
                     ArrowPreference(
                         title = "Send Test Notification",
                         cardListPosition = cardListPositionOf(0, 3),
-                        onClick = { Tester.send(ctx, false) },
+                        statusText = if (lockHint.value) "Press the power button" else null,
+                        onClick = { test(ctx, false) },
                     )
                     ArrowPreference(
                         title = "Send Test Message",
                         cardListPosition = cardListPositionOf(1, 3),
-                        onClick = { Tester.send(ctx, true) },
+                        onClick = { test(ctx, true) },
                     )
                     ArrowPreference(
                         title = "Reset to Defaults",
@@ -595,7 +712,8 @@ private fun TuningPage(back: () -> Unit) {
 // ---------------------------------------------------------------- advanced
 
 @Composable
-private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit) {
+private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     var cleared by remember { mutableStateOf(false) }
@@ -621,6 +739,22 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit) {
                         summary = "Blur, vignette, spacing and animation numbers",
                         cardListPosition = cardListPositionOf(0, 1),
                         onClick = { go(Screen.Tuning) },
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Show Setup Guide",
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { go(Screen.Guide) },
+                    )
+                    ArrowPreference(
+                        title = "Reset App Settings",
+                        summary = if (armed) "Tap again to reset every setting" else "Every setting back to its default",
+                        statusText = if (armed) "Tap again" else null,
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = { if (armed) resetAll() else armed = true },
                     )
                 }
             }
