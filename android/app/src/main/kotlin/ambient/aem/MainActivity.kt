@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -283,7 +285,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
     val missing = remember(tick) { missingNames(perms) }
     var warnGone by remember(tick) { mutableStateOf(P.sp(ctx).getString("warnDismissed", "") == missing) }
     Page(title = "Ambient", immersive = true) {
-        PageList {
+        StretchList {
             if (missing.isNotEmpty() && !warnGone) {
                 item {
                     PermissionWarning(
@@ -405,6 +407,88 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- hero
+
+/**
+ * The main page's list, led by a wide Ambient logo card. Pulling down past the top stretches the
+ * card (with resistance) and the logo grows; letting go springs it back, like ColorOS. The rest of
+ * the list keeps COUI's own overscroll at the bottom.
+ */
+@Composable
+private fun StretchList(content: LazyListScope.() -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    val conn = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (available.y < 0f && pull.value > 0f) {
+                    val c = maxOf(available.y, -pull.value)
+                    scope.launch { pull.snapTo(pull.value + c) }
+                    return Offset(0f, c)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (available.y > 0f && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
+                    val resist = 0.55f / (1f + pull.value / 380f)   // the further you pull, the harder it gets
+                    scope.launch { pull.snapTo(pull.value + available.y * resist) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (pull.value > 0f) {
+                    pull.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 260f))
+                    return available
+                }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+    LazyColumn(
+        state = rememberPageListState(),
+        modifier = Modifier.fillMaxWidth().pageScroll().nestedScroll(conn),
+        contentPadding = pageListPadding(),
+        flingBehavior = pageFlingBehavior(),
+    ) {
+        item { Hero(pull.value) }
+        content()
+    }
+}
+
+/** A landscape version of the app icon: the rings on a wide black card with a soft accent glow. */
+@Composable
+private fun Hero(pull: Float) {
+    val ctx = LocalContext.current
+    val glow = remember { try { Color(ctx.getColor(android.R.color.system_accent1_400)) } catch (_: Throwable) { Color(0xFF3D8BFF) } }
+    val extra = with(LocalDensity.current) { pull.toDp() }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageDefaults.CardGutter)
+            .padding(bottom = PageDefaults.GroupSpacing)
+            .height(190.dp + extra)
+            .clip(shape),
+    ) {
+        val w = size.width
+        drawRect(Color(0xFF050507))
+        drawRect(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(glow.copy(alpha = 0.40f), glow.copy(alpha = 0.10f), Color.Transparent),
+                center = center, radius = w * 0.58f,
+            ),
+        )
+        val z = 1f + pull / 650f                    // the logo grows as you pull
+        val r = 190.dp.toPx() * 0.27f * z
+        drawCircle(Color.White.copy(alpha = 0.18f), r, center)
+        drawCircle(Color.White.copy(alpha = 0.35f), r * 0.71f, center)
+        drawCircle(Color.White, r * 0.375f, center)
     }
 }
 

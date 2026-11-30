@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+- A wide Ambient logo card at the top of Settings, glowing in your accent colour. Pull down and it stretches with a springy ColorOS-style tension while the logo grows. It also moves the settings lower on the screen, easier to reach with one hand.
+
 ## 1.1.3
 - The red count badge sits on the icon's top-right corner instead of over the icon (on the edge of a round contact photo).
 
