@@ -74,6 +74,35 @@ final class P {
     static String iconShape(Context c) { return sp(c).getString(ICON_SHAPE, "squircle"); }
     static void iconShape(Context c, String s) { sp(c).edit().putString(ICON_SHAPE, s).apply(); }
 
+    // ---- Fine Tuning (visual numbers, all adjustable in Advanced > Fine Tuning)
+    static final String T_BLUR = "tBlur", T_DARK = "tDark", T_VIG_EDGE = "tVigEdge", T_VIG_WIDTH = "tVigWidth",
+            T_VIG_CURVE = "tVigCurve", T_N_BLUR = "tNBlur", T_N_DIM = "tNDim", T_GAP = "tGap", T_IN = "tIn", T_OUT = "tOut";
+    static final String[] TUNE_KEYS = {T_BLUR, T_DARK, T_VIG_EDGE, T_VIG_WIDTH, T_VIG_CURVE, T_N_BLUR, T_N_DIM, T_GAP, T_IN, T_OUT};
+
+    static int tuneDefault(String key) {
+        switch (key) {
+            case T_BLUR: return 30;        // dp
+            case T_DARK: return 82;        // % black over the blur
+            case T_VIG_EDGE: return 60;    // % darkness right at the screen edge
+            case T_VIG_WIDTH: return 125;  // tenths of a % of screen width (12.5%)
+            case T_VIG_CURVE: return 13;   // falloff exponent x10 (lower stays dark longer near the edge)
+            case T_N_BLUR: return 5;       // dp, behind Noctis
+            case T_N_DIM: return 25;       // %, behind Noctis
+            case T_GAP: return 16;         // dp between icon and text
+            case T_IN: return 560;         // ms, appear
+            case T_OUT: return 380;        // ms, dismiss
+            default: return 0;
+        }
+    }
+
+    static int tune(Context c, String key) { return sp(c).getInt(key, tuneDefault(key)); }
+    static void tune(Context c, String key, int v) { sp(c).edit().putInt(key, v).apply(); }
+    static void resetTuning(Context c) {
+        SharedPreferences.Editor e = sp(c).edit();
+        for (String k : TUNE_KEYS) e.remove(k);
+        e.apply();
+    }
+
     static String iconPack(Context c) { return sp(c).getString(ICON_PACK, ""); }
     static void iconPack(Context c, String pkg) { sp(c).edit().putString(ICON_PACK, pkg).apply(); }
 

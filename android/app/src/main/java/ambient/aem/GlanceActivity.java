@@ -60,7 +60,8 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     }
 
     // timings (ms)
-    private static final int IN_MS = 560, OUT_MS = 380, SWAP_MS = 220;
+    private static final int SWAP_MS = 220;
+    private int inMs = 560, outMs = 380;   // from Fine Tuning
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final PathInterpolator ease = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
@@ -105,17 +106,20 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         blurMode = P.on(this, P.BLUR);
         WindowManager wm = getSystemService(WindowManager.class);
         blurOk = blurMode && wm != null && wm.isCrossWindowBlurEnabled();
-        maxBlur = Math.round(30 * dp);   // tuned on the phone against ShortLook (48 dp was too strong)
+        inMs = Math.max(1, P.tune(this, P.T_IN));
+        outMs = Math.max(1, P.tune(this, P.T_OUT));
+        maxBlur = Math.round(P.tune(this, P.T_BLUR) * dp);   // default 30 dp, tuned on the phone against ShortLook
         // Noctis is fine white dots on black: a full blur and dim would wipe it (and its wave) out,
         // so behind Noctis the touch is light and the dots stay visible.
         noctis = blurMode && isNoctis();
-        if (noctis) maxBlur = Math.round(5 * dp);
+        if (noctis) maxBlur = Math.round(P.tune(this, P.T_N_BLUR) * dp);
         // Blur mode: the wallpaper is drawn behind this window (the locked screen behind an
         // occluding window can be black), blurred by the system when cross-window blur is on.
         if (blurMode) w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         // ShortLook's dark blur, measured over a pure white wallpaper: white comes out as grey 31/255,
         // i.e. 88% black over the blur (alpha 224).
-        scrim = new ColorDrawable(!blurMode ? 0 : noctis ? 0x40000000 : blurOk ? 0xD0000000 : 0);   // 82%, a touch lighter than measured: Android's blur reads darker
+        int darkA = Math.round(P.tune(this, noctis ? P.T_N_DIM : P.T_DARK) * 2.55f);
+        scrim = new ColorDrawable(!blurMode || (!blurOk && !noctis) ? 0 : (Math.min(255, darkA) << 24));   // 82%, a touch lighter than measured: Android's blur reads darker
         w.setBackgroundDrawable(scrim);
 
         buildViews();
@@ -126,7 +130,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         if (it == null) { finishNow(); return; }
         bind(it);
         apply(0);
-        animateTo(1, IN_MS);
+        animateTo(1, inMs);
         armTimeout();
 
         sm = getSystemService(SensorManager.class);
@@ -198,7 +202,9 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         }
         if (blurMode) {
             // a short dark edge that melts the blurred wallpaper into the phone's black bezel
-            vignette = new Vignette(this);
+            float edge = P.tune(this, P.T_VIG_EDGE) / 100f;
+            vignette = new Vignette(this, 1f - edge, Math.max(0f, 1f - edge - 0.1f),
+                    P.tune(this, P.T_VIG_WIDTH) / 1000f, P.tune(this, P.T_VIG_CURVE) / 10f);
             root.addView(vignette, new FrameLayout.LayoutParams(-1, -1));
         }
         shade = new View(this);
@@ -260,9 +266,10 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             if (wc == null) wc = wpm.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
             if (wc != null) {
                 // same 12% brightness as the measured ShortLook blur
-                a = dim(wc.getPrimaryColor().toArgb(), 0.15f);
-                b = dim(wc.getSecondaryColor() != null ? wc.getSecondaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.135f);
-                c = dim(wc.getTertiaryColor() != null ? wc.getTertiaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.12f);
+                float lv = (100 - P.tune(this, P.T_DARK)) / 100f * 0.83f;   // matches the blur darkness
+                a = dim(wc.getPrimaryColor().toArgb(), lv);
+                b = dim(wc.getSecondaryColor() != null ? wc.getSecondaryColor().toArgb() : wc.getPrimaryColor().toArgb(), lv * 0.9f);
+                c = dim(wc.getTertiaryColor() != null ? wc.getTertiaryColor().toArgb() : wc.getPrimaryColor().toArgb(), lv * 0.8f);
             }
         } catch (Throwable t) { P.log(this, "wallpaper colours failed: " + t); }
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{a, b, c});
@@ -315,7 +322,8 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         ml.width = ml.height = mainSize;
         // the frame hugs the icon: a small, even gap to the text below (room for the badges)
         LinearLayout.LayoutParams fl = (LinearLayout.LayoutParams) imgFrame.getLayoutParams();
-        fl.height = mainSize + sx(showPhoto ? 20 : 16);
+        int gap = P.tune(this, P.T_GAP);
+        fl.height = mainSize + sx(showPhoto ? gap + 4 : gap);
         imgFrame.setLayoutParams(fl);
         main.setLayoutParams(ml);
         main.setImageBitmap(showPhoto ? it.photo : it.icon);
@@ -369,10 +377,10 @@ public class GlanceActivity extends Activity implements SensorEventListener {
                 P.log(this, "stack " + it.pkg + " -> " + it.count);
             } else if (p < 0.05f) {
                 bind(it);
-                animateTo(1, IN_MS);
+                animateTo(1, inMs);
             } else {
                 // another app: dissolve the old one, focus the new one in
-                animateTo(0, SWAP_MS, () -> { bind(it); animateTo(1, IN_MS); });
+                animateTo(0, SWAP_MS, () -> { bind(it); animateTo(1, inMs); });
                 P.log(this, "replace with " + it.pkg);
             }
         });
@@ -482,7 +490,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     private void armTimeout() {
         h.removeCallbacks(timeoutRun);
-        h.postDelayed(timeoutRun, IN_MS + (long) P.timeout(this));
+        h.postDelayed(timeoutRun, inMs + (long) P.timeout(this));
     }
 
     /** toSleep: fade the content and turn the screen off; otherwise dissolve into the lock screen. */
@@ -497,19 +505,19 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             };
             if (blurMode) {
                 // the blurred wallpaper dims to black with the content, then the screen goes off
-                animateTo(0, OUT_MS, null);
-                fadeShade(1f, OUT_MS + 260, sleep);
+                animateTo(0, outMs, null);
+                fadeShade(1f, outMs + 260, sleep);
             } else {
-                animateTo(0, OUT_MS, sleep);
+                animateTo(0, outMs, sleep);
             }
             return;
         }
-        animateTo(0, OUT_MS, null);
+        animateTo(0, outMs, null);
         if (dimAnim != null) { dimAnim.removeAllListeners(); dimAnim.cancel(); }
         shadeFrom = blurMode ? shade.getAlpha() : 0f;
         if (revealAnim != null) revealAnim.cancel();
         revealAnim = ValueAnimator.ofFloat(reveal, 1);
-        revealAnim.setDuration(Math.max(1, Math.round(OUT_MS * 1.2f * (1 - reveal))));
+        revealAnim.setDuration(Math.max(1, Math.round(outMs * 1.2f * (1 - reveal))));
         revealAnim.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
         revealAnim.addUpdateListener(a -> { reveal = (float) a.getAnimatedValue(); applyReveal(); });
         revealAnim.addListener(new android.animation.AnimatorListenerAdapter() {
@@ -582,14 +590,20 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         private final android.graphics.Rect dst = new android.graphics.Rect();
         private android.graphics.Bitmap mask;
 
-        Vignette(Context c) { super(c); }
+        private final float base, baseBottom, width, curve;
+
+        /** base: brightness kept at the edge (0 = black); width: fraction of the screen width; curve: falloff exponent. */
+        Vignette(Context c, float base, float baseBottom, float width, float curve) {
+            super(c);
+            this.base = base; this.baseBottom = baseBottom; this.width = Math.max(0.001f, width); this.curve = Math.max(0.1f, curve);
+        }
 
         /** Brightness factor at distance d (px) from an edge whose own factor is base. */
-        private static float ramp(float d, float len, float base) {
+        private float ramp(float d, float len, float base) {
             float t = d / len;
             if (t >= 1f) return 1f;
             if (t < 0f) t = 0f;
-            float e = 1f - (float) Math.pow(1f - t, 1.3);   // nearly linear, settles gently
+            float e = 1f - (float) Math.pow(1f - t, curve);   // 1.3: nearly linear, settles gently
             return base + (1f - base) * e;
         }
 
@@ -598,15 +612,15 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             if (w <= 0 || h <= 0) return;
             float s = 0.25f;
             int bw = Math.max(1, Math.round(w * s)), bh = Math.max(1, Math.round(h * s));
-            float len = 0.125f * w;
+            float len = width * w;
             float[] fx = new float[bw], fy = new float[bh];
             for (int x = 0; x < bw; x++) {
                 float px = (x + 0.5f) / s;
-                fx[x] = ramp(px, len, 0.52f) * ramp(w - px, len, 0.52f);
+                fx[x] = ramp(px, len, base) * ramp(w - px, len, base);
             }
             for (int y = 0; y < bh; y++) {
                 float py = (y + 0.5f) / s;
-                fy[y] = ramp(py, len, 0.52f) * ramp(h - py, len, 0.42f);
+                fy[y] = ramp(py, len, base) * ramp(h - py, len, baseBottom);
             }
             int[] px = new int[bw * bh];
             for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) {

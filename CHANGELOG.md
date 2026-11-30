@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+- New Advanced > Fine Tuning page: sliders for blur strength and darkness, vignette edge darkness, width and falloff, the blur and dim behind Noctis, icon-to-text spacing, and appear / dismiss durations. Includes test buttons and Reset to Defaults.
+- Vignette starts darker at the screen edge (60% instead of 48%).
+
 ## 0.7.4
 - Blurred Background with Noctis as the live wallpaper: only a light blur and a light dim, so the Noctis dots and its notification wave stay visible behind the icon (the full blur wiped the fine dots out to black). Other wallpapers keep the ShortLook-matched blur.
 

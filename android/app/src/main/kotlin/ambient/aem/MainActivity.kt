@@ -101,12 +101,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Content, Packs, Shape, Advanced, Log }
+private enum class Screen { Main, Content, Packs, Shape, Advanced, Tuning, Log }
 
 @Composable
 private fun SettingsApp(tick: Int) {
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
-    val back = { screen = if (screen == Screen.Log) Screen.Advanced else Screen.Main }
+    val back = { screen = if (screen == Screen.Log || screen == Screen.Tuning) Screen.Advanced else Screen.Main }
     COUI17Theme(platformMaterials = true) {
         BackHandler(enabled = screen != Screen.Main) { back() }
         Box(Modifier.fillMaxSize().background(pageContainerColor())) {
@@ -128,6 +128,7 @@ private fun SettingsApp(tick: Int) {
                         Screen.Shape -> ShapePage(back)
                         Screen.Advanced -> AdvancedPage(back) { screen = it }
                         Screen.Log -> LogPage(back)
+                        Screen.Tuning -> TuningPage(back)
                     }
                 }
             }
@@ -515,6 +516,82 @@ private fun ShapeGlyph(key: String) {
     }
 }
 
+// ---------------------------------------------------------------- fine tuning
+
+private class Tune(val key: String, val title: String, val min: Int, val max: Int, val step: Int, val fmt: (Int) -> String)
+
+private val TUNE_GROUPS: List<Pair<String, List<Tune>>> = listOf(
+    "Blurred Background" to listOf(
+        Tune(P.T_BLUR, "Blur Strength", 0, 60, 1) { "$it dp" },
+        Tune(P.T_DARK, "Darkness", 0, 100, 1) { "$it%" },
+    ),
+    "Vignette" to listOf(
+        Tune(P.T_VIG_EDGE, "Edge Darkness", 0, 100, 1) { "$it%" },
+        Tune(P.T_VIG_WIDTH, "Width", 0, 300, 5) { "${it / 10}.${it % 10}% of screen" },
+        Tune(P.T_VIG_CURVE, "Falloff", 5, 40, 1) { "${it / 10}.${it % 10}" },
+    ),
+    "Behind Noctis" to listOf(
+        Tune(P.T_N_BLUR, "Blur Strength", 0, 30, 1) { "$it dp" },
+        Tune(P.T_N_DIM, "Dim", 0, 100, 1) { "$it%" },
+    ),
+    "Layout and Motion" to listOf(
+        Tune(P.T_GAP, "Icon to Text Spacing", 0, 48, 1) { "$it dp" },
+        Tune(P.T_IN, "Appear Duration", 150, 1500, 10) { "$it ms" },
+        Tune(P.T_OUT, "Dismiss Duration", 150, 1500, 10) { "$it ms" },
+    ),
+)
+
+@Composable
+private fun TuningPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var gen by remember { mutableIntStateOf(0) }   // bumped by Reset to re-read every value
+    Page(title = "Fine Tuning", onBack = back, immersive = true) {
+        PageList {
+            TUNE_GROUPS.forEach { (group, tunes) ->
+                item { SectionHeader(group) }
+                item {
+                    GroupCard {
+                        tunes.forEachIndexed { i, t ->
+                            var v by remember(t.key, gen) { mutableIntStateOf(P.tune(ctx, t.key)) }
+                            SliderPreference(
+                                value = v.toFloat(),
+                                onValueChange = {
+                                    v = (it / t.step).roundToInt() * t.step
+                                    P.tune(ctx, t.key, v)
+                                },
+                                title = t.title,
+                                valueText = t.fmt(v),
+                                valueRange = t.min.toFloat()..t.max.toFloat(),
+                                steps = ((t.max - t.min) / t.step - 1).coerceAtMost(100),
+                                cardListPosition = cardListPositionOf(i, tunes.size),
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Send Test Notification",
+                        cardListPosition = cardListPositionOf(0, 3),
+                        onClick = { Tester.send(ctx, false) },
+                    )
+                    ArrowPreference(
+                        title = "Send Test Message",
+                        cardListPosition = cardListPositionOf(1, 3),
+                        onClick = { Tester.send(ctx, true) },
+                    )
+                    ArrowPreference(
+                        title = "Reset to Defaults",
+                        cardListPosition = cardListPositionOf(2, 3),
+                        onClick = { P.resetTuning(ctx); gen++ },
+                    )
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- advanced
 
 @Composable
@@ -531,6 +608,16 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit) {
                         "Debug Logging", P.DEBUG, cardListPositionOf(1, 2),
                         summary = "Only app names and events, never what a notification says. Erased when turned off.",
                     ) { on -> if (!on) P.clearLog(ctx) }
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Fine Tuning",
+                        summary = "Blur, vignette, spacing and animation numbers",
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = { go(Screen.Tuning) },
+                    )
                 }
             }
             item { SectionHeader("Log") }
