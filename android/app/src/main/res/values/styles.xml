@@ -29,4 +29,64 @@
         <item name="android:windowEnterAnimation">@null</item>
         <item name="android:windowExitAnimation">@android:anim/fade_out</item>
     </style>
+    <style name="AmbientOut100">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_100</item>
+    </style>
+    <style name="AmbientOut150">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_150</item>
+    </style>
+    <style name="AmbientOut200">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_200</item>
+    </style>
+    <style name="AmbientOut230">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_230</item>
+    </style>
+    <style name="AmbientOut260">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_260</item>
+    </style>
+    <style name="AmbientOut300">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_300</item>
+    </style>
+    <style name="AmbientOut350">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_350</item>
+    </style>
+    <style name="AmbientOut380">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_380</item>
+    </style>
+    <style name="AmbientOut450">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_450</item>
+    </style>
+    <style name="AmbientOut550">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_550</item>
+    </style>
+    <style name="AmbientOut700">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_700</item>
+    </style>
+    <style name="AmbientOut850">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_850</item>
+    </style>
+    <style name="AmbientOut1000">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_1000</item>
+    </style>
+    <style name="AmbientOut1250">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_1250</item>
+    </style>
+    <style name="AmbientOut1500">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ambient_out_1500</item>
+    </style>
 </resources>

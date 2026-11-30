@@ -89,7 +89,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     private float shadeFrom;   // black cover at the start of a reveal (after a sleep fade was interrupted)
     private int lastBlur = -1;
     private float bgIn;
-    private boolean leaving, waved;
+    private boolean leaving, waved, touched;   // touched: the user tapped, raised or unlocked
 
     private SensorManager sm;
     private float[] base;
@@ -175,6 +175,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
                     h.postDelayed(GlanceOverlay.this::finishNow, 500);
                 } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
                     P.log(c, "unlocked (face / fingerprint), dismiss");
+                    touched = true;
                     dismiss(false);
                 }
             }
@@ -510,6 +511,9 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
             }
             return;
         }
+        // Into the lock screen: the system fades the whole layer (blur, darkening, vignette, icon,
+        // text) together. Tap / raise / fingerprint / face: Dismiss on Touch; timeout: Dismiss Duration.
+        if (removeFading(touched ? P.tune(this, P.T_TOUCH) : outMs)) return;
         animateTo(0, outMs, null);
         if (dimAnim != null) { dimAnim.removeAllListeners(); dimAnim.cancel(); }
         shadeFrom = blurMode ? shade.getAlpha() : 0f;
@@ -521,7 +525,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         revealAnim.addListener(new android.animation.AnimatorListenerAdapter() {
             boolean cancelled;
             @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
-            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) removeFading(); }
+            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) finishNow(); }
         });
         revealAnim.start();
     }
@@ -541,22 +545,32 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     }
 
     /** Leave with the system fading the whole layer (blur included) into the lock screen. */
-    private void removeFading() {
-        if (finished || !added || !blurMode) { finishNow(); return; }
+    private static final int[] OUT_MS = {100, 150, 200, 230, 260, 300, 350, 380, 450, 550, 700, 850, 1000, 1250, 1500};
+    private static final int[] OUT_STYLE = {R.style.AmbientOut100, R.style.AmbientOut150, R.style.AmbientOut200, R.style.AmbientOut230, R.style.AmbientOut260, R.style.AmbientOut300, R.style.AmbientOut350, R.style.AmbientOut380, R.style.AmbientOut450, R.style.AmbientOut550, R.style.AmbientOut700, R.style.AmbientOut850, R.style.AmbientOut1000, R.style.AmbientOut1250, R.style.AmbientOut1500};
+
+    /** Fades the whole layer out over about ms (nearest step), then it is gone. False if it could not. */
+    private boolean removeFading(int ms) {
+        if (finished || !added) return false;
+        int best = 0;
+        for (int i = 1; i < OUT_MS.length; i++) if (Math.abs(OUT_MS[i] - ms) < Math.abs(OUT_MS[best] - ms)) best = i;
         try {
-            lp.windowAnimations = R.style.AmbientExit;
+            lp.windowAnimations = OUT_STYLE[best];
             wmgr.updateViewLayout(root, lp);
-            finished = true;
-            if (live == this) live = null;
-            h.removeCallbacksAndMessages(null);
-            if (sm != null) sm.unregisterListener(this);
-            try { if (screenRx != null) unregisterReceiver(screenRx); } catch (Throwable ignored) {}
-            wmgr.removeView(root);
-            try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) {}
         } catch (Throwable t) {
-            finished = false;
-            finishNow();
+            return false;
         }
+        finished = true;
+        if (live == this) live = null;
+        h.removeCallbacksAndMessages(null);
+        if (sm != null) sm.unregisterListener(this);
+        try { if (screenRx != null) unregisterReceiver(screenRx); } catch (Throwable ignored) {}
+        // one frame for the new animation to reach the system, then remove (it fades out)
+        root.postOnAnimation(() -> {
+            try { wmgr.removeView(root); } catch (Throwable ignored) {}
+            try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) {}
+        });
+        P.log(this, "dismiss " + (touched ? "touch " : "timeout ") + OUT_MS[best] + "ms");
+        return true;
     }
 
     /** Tap or raise: show the lock screen and (if on) ask ColorOS to unlock, which starts the face scan. */
@@ -577,6 +591,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
                 P.log(this, "unlock request failed: " + t);
             }
         }
+        touched = true;
         dismiss(false);
     }
 

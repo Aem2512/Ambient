@@ -726,7 +726,8 @@ private val TUNE_GROUPS: List<Pair<String, List<Tune>>> = listOf(
     "Layout and Motion" to listOf(
         Tune(P.T_GAP, "Icon to Text Spacing", 0, 48, 1) { "$it dp" },
         Tune(P.T_IN, "Appear Duration", 150, 1500, 10) { "$it ms" },
-        Tune(P.T_OUT, "Dismiss Duration", 150, 1500, 10) { "$it ms" },
+        Tune(P.T_OUT, "Dismiss on Timeout", 100, 1500, 10) { "$it ms" },
+        Tune(P.T_TOUCH, "Dismiss on Touch", 100, 1500, 10) { "$it ms" },
     ),
 )
 

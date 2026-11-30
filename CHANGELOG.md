@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.7
+- Tap, raise, fingerprint and face unlock now dismiss quickly (230 ms by default, Fine Tuning > Dismiss on Touch). The timeout keeps its own duration (Dismiss on Timeout).
+- When Ambient goes away into the lock screen, the whole layer fades as one, blur and darkening included, in sync with the chosen duration.
+
 ## 0.9.6
 - Going back to sleep no longer flashes the lock screen: Ambient's layer stays solid black until the screen is really off (ColorOS animates the screen off), then goes away, so it fades straight into AOD again.
 

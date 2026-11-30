@@ -82,8 +82,8 @@ final class P {
 
     // ---- Fine Tuning (visual numbers, all adjustable in Advanced > Fine Tuning)
     static final String T_BLUR = "tBlur", T_DARK = "tDark", T_VIG_EDGE = "tVigEdge", T_VIG_WIDTH = "tVigWidth",
-            T_VIG_CURVE = "tVigCurve", T_N_BLUR = "tNBlur", T_N_DIM = "tNDim", T_GAP = "tGap", T_IN = "tIn", T_OUT = "tOut";
-    static final String[] TUNE_KEYS = {T_BLUR, T_DARK, T_VIG_EDGE, T_VIG_WIDTH, T_VIG_CURVE, T_N_BLUR, T_N_DIM, T_GAP, T_IN, T_OUT};
+            T_VIG_CURVE = "tVigCurve", T_N_BLUR = "tNBlur", T_N_DIM = "tNDim", T_GAP = "tGap", T_IN = "tIn", T_OUT = "tOut", T_TOUCH = "tTouch";
+    static final String[] TUNE_KEYS = {T_BLUR, T_DARK, T_VIG_EDGE, T_VIG_WIDTH, T_VIG_CURVE, T_N_BLUR, T_N_DIM, T_GAP, T_IN, T_OUT, T_TOUCH};
 
     static int tuneDefault(String key) {
         switch (key) {
@@ -96,7 +96,8 @@ final class P {
             case T_N_DIM: return 25;       // %, behind Noctis
             case T_GAP: return 16;         // dp between icon and text
             case T_IN: return 560;         // ms, appear
-            case T_OUT: return 380;        // ms, dismiss
+            case T_OUT: return 380;        // ms, dismiss on timeout
+            case T_TOUCH: return 230;      // ms, dismiss on tap / raise / fingerprint / face
             default: return 0;
         }
     }
