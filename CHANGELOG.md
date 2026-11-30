@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0
+First full release: ShortLook-style ambient notifications for Android.
+- A layer over the lock screen that wakes the screen for new notifications: app icon or contact photo, title, message and app name, with smooth focus-in blur animations; same-app notifications stack with a red badge.
+- Black or Blurred Background (the real lock screen blurred, with an edge vignette); works with Noctis, including its notification wave.
+- Face and fingerprint unlock keep working while it shows; tap, raise or unlock to dismiss; returns to sleep after the timeout.
+- Follows Android's lock-screen privacy, plus per-app Show Content; no internet access, no notification history.
+- Settings in ColorOS 17 style with your system accent colour: icon shape and pack, sizes, Fine Tuning, five test notifications, setup guide, backup and import.
+
 ## 0.9.10
 - Settings use your phone's accent colour (the system theme colour) for switches, sliders and other coloured parts, and follow it when you change it.
 
