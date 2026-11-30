@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+- The icon (or photo) now sits at one fixed spot in every state, so stacked notifications line up exactly; the text hangs below it.
+- Messages are at most 2 lines and end with "…" (titles too).
+
 ## 1.1.0
 - In-app updates: Settings > Updates checks GitHub for a new version, shows what's new, and downloads and installs it inside Ambient (Android asks you to confirm). An update is only installed if it is signed with Ambient's own key.
 - Automatic Check: Off, Daily or Weekly. It checks quietly and only shows the result on the Updates page; no notifications.

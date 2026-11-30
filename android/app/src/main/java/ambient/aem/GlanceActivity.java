@@ -243,9 +243,11 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
         title = tv(16, Color.WHITE, "sans-serif-medium");
         title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         content.addView(title, lp(0));
         text = tv(14, 0xFFA1A1A6, "sans-serif");
-        text.setMaxLines(4);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
         content.addView(text, lp(-4));
         label = tv(11, Color.WHITE, "sans-serif-medium");
         label.setLetterSpacing(0.08f);
@@ -328,6 +330,18 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         int gap = P.tune(this, P.T_GAP);
         fl.height = mainSize + sx(showPhoto ? gap + 4 : gap);
         imgFrame.setLayoutParams(fl);
+        // the icon's centre sits at one fixed spot (44% down the screen) in every state; the text
+        // hangs below it, so a longer or shorter message never moves the icon
+        FrameLayout.LayoutParams cl = (FrameLayout.LayoutParams) content.getLayoutParams();
+        if (imgFrame.getVisibility() == View.VISIBLE) {
+            int screenH = getSystemService(WindowManager.class).getCurrentWindowMetrics().getBounds().height();
+            cl.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            cl.topMargin = Math.round(screenH * 0.44f - fl.height / 2f);
+        } else {
+            cl.gravity = Gravity.CENTER;
+            cl.topMargin = 0;
+        }
+        content.setLayoutParams(cl);
         main.setLayoutParams(ml);
         main.setImageBitmap(showPhoto ? it.photo : it.icon);
         main.setElevation(0);
