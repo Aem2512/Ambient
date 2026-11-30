@@ -85,7 +85,8 @@ public class NotifService extends NotificationListenerService {
             if (r.isSuspended()) return "suspended";
         }
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        if (pm.isInteractive()) return "screen is on";
+        boolean showing = GlanceOverlay.live != null || GlanceActivity.live != null;
+        if (pm.isInteractive() && !showing) return "screen is on";
         return null;
     }
 

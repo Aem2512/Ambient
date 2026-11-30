@@ -315,7 +315,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     private void bind(Item it) {
         item = it;
         boolean stacked = it.count > 1;
-        boolean showPhoto = !stacked && !it.sysHidden && it.photo != null && P.on(this, P.PHOTOS);
+        boolean showPhoto = !it.sysHidden && it.photo != null && P.on(this, P.PHOTOS);
         imgFrame.setVisibility(P.on(this, P.HIDE_ICON) ? View.GONE : View.VISIBLE);
 
         FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) main.getLayoutParams();
@@ -349,10 +349,12 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         badge.setTranslationX(half * 0.78f);
         badge.setTranslationY(-half * 0.78f);
 
-        String t = stacked ? it.count + " Notifications" : it.sysHidden ? "Notification" : it.title;
+        // stacked messages keep the sender (photo, name, latest message); other apps read "N Notifications"
+        boolean sum = stacked && !showPhoto;
+        String t = sum ? it.count + " Notifications" : it.sysHidden ? "Notification" : it.title;
         title.setText(t);
         title.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
-        String body = stacked || it.sysHidden || !P.showContent(this, it.pkg) ? "" : it.text;
+        String body = sum || it.sysHidden || !P.showContent(this, it.pkg) ? "" : it.text;
         text.setText(body);
         text.setVisibility(body.isEmpty() ? View.GONE : View.VISIBLE);
         label.setText(it.label.toUpperCase(Locale.getDefault()));
@@ -374,9 +376,9 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
             if (wasDimming) { shade.setAlpha(dimmed); fadeShade(0f, 320, null); }
             armTimeout();
             if (item != null && item.pkg.equals(it.pkg) && !wasLeaving && p > 0.5f) {
-                boolean grew = it.count > item.count;
-                bind(it);
-                if (grew) bump();
+                // every new alert from the same app counts (WhatsApp updates one notification per chat)
+                it.count = Math.max(it.count, item.count + 1);
+                stack(it);
                 P.log(this, "stack " + it.pkg + " -> " + it.count);
             } else if (p < 0.05f) {
                 bind(it);
@@ -387,6 +389,37 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
                 P.log(this, "replace with " + it.pkg);
             }
         });
+    }
+
+    /**
+     * A new notification from the app already showing: nothing is rebuilt. The icon (or photo) dips
+     * and springs back, the badge pops with the new number, and the picture and text crossfade.
+     */
+    private void stack(Item it) {
+        android.graphics.drawable.Drawable before = main.getDrawable();
+        CharSequence oldTitle = title.getText(), oldText = text.getText();
+        bind(it);
+        android.graphics.drawable.Drawable after = main.getDrawable();
+        if (before != null && after != null && before != after) {
+            android.graphics.drawable.TransitionDrawable td =
+                    new android.graphics.drawable.TransitionDrawable(new android.graphics.drawable.Drawable[]{before, after});
+            td.setCrossFadeEnabled(true);
+            main.setImageDrawable(td);
+            td.startTransition(220);
+        }
+        if (!title.getText().toString().contentEquals(oldTitle)) { title.setAlpha(0.15f); title.animate().alpha(1f).setDuration(260).start(); }
+        if (!text.getText().toString().contentEquals(oldText)) { text.setAlpha(0.15f); text.animate().alpha(1f).setDuration(300).start(); }
+        imgFrame.setScaleX(0.9f);
+        imgFrame.setScaleY(0.9f);
+        spring(imgFrame, DynamicAnimation.SCALE_X, 1f, 600f, 0.45f);
+        spring(imgFrame, DynamicAnimation.SCALE_Y, 1f, 600f, 0.45f);
+        if (badge.getVisibility() == View.VISIBLE) {
+            badge.setScaleX(0.5f);
+            badge.setScaleY(0.5f);
+            spring(badge, DynamicAnimation.SCALE_X, 1f, 700f, 0.42f);
+            spring(badge, DynamicAnimation.SCALE_Y, 1f, 700f, 0.42f);
+        }
+        root.invalidate();
     }
 
     private void bump() {
@@ -402,9 +435,10 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         }
     }
 
-    private static void spring(View v, DynamicAnimation.ViewProperty prop, float to, float stiff, float damp) {
+    private void spring(View v, DynamicAnimation.ViewProperty prop, float to, float stiff, float damp) {
         SpringAnimation s = new SpringAnimation(v, prop, to);
         s.getSpring().setStiffness(stiff).setDampingRatio(damp);
+        s.addUpdateListener((a, val, vel) -> root.invalidate());
         s.start();
     }
 
@@ -415,6 +449,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     /** Lays every element out for show-progress v (0..1). Reversible at any point. */
     private void apply(float v) {
         p = v;
+        if (root != null) root.invalidate();   // full redraw: no ghost of an earlier frame
         float e = ease.getInterpolation(clamp(v));
         float s = 0.05f + 0.95f * e;
         imgFrame.setScaleX(s);
@@ -496,6 +531,9 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         h.removeCallbacks(timeoutRun);
         if (toSleep) {
             Runnable sleep = () -> {
+                if (finished) return;
+                android.app.KeyguardManager km = getSystemService(android.app.KeyguardManager.class);
+                if (km != null && !km.isKeyguardLocked()) { P.log(this, "unlocked during fade, not sleeping"); finishNow(); return; }
                 // stay as solid black until the screen is really off (SCREEN_OFF removes the layer);
                 // removing it earlier shows the lock screen while ColorOS animates the screen off
                 coverBlack();
@@ -551,6 +589,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     /** Fades the whole layer out over about ms (nearest step), then it is gone. False if it could not. */
     private boolean removeFading(int ms) {
         if (finished || !added) return false;
+        stopAnims();   // cancels a pending fade-to-sleep: an unlock or touch wins
         int best = 0;
         for (int i = 1; i < OUT_MS.length; i++) if (Math.abs(OUT_MS[i] - ms) < Math.abs(OUT_MS[best] - ms)) best = i;
         try {
@@ -604,9 +643,16 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         shade.setAlpha(1f);
     }
 
+    private void stopAnims() {
+        if (anim != null) { anim.removeAllListeners(); anim.cancel(); }
+        if (dimAnim != null) { dimAnim.removeAllListeners(); dimAnim.cancel(); }
+        if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); }
+    }
+
     private void finishNow() {
         if (finished) return;
         finished = true;
+        stopAnims();
         if (live == this) live = null;
         h.removeCallbacksAndMessages(null);
         if (sm != null) sm.unregisterListener(this);

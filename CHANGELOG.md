@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+- Stacking works with real apps: notifications that arrive while Ambient is showing now stack (before, they were ignored because the screen was on), and every new one from the same app adds to the count (WhatsApp updates one notification per chat).
+- New stack animation on the icon already showing: it dips and springs back, the badge pops with the new number, and the photo and text crossfade. Nothing is rebuilt, so no older icons show underneath.
+- Stacked messages keep the sender's photo with the app badge, the sender's name and the latest message.
+- Unlocking with your fingerprint (or a touch) while Ambient fades to black no longer locks the phone again.
+
 ## 1.0.0
 First full release: ShortLook-style ambient notifications for Android.
 - A layer over the lock screen that wakes the screen for new notifications: app icon or contact photo, title, message and app name, with smooth focus-in blur animations; same-app notifications stack with a red badge.
