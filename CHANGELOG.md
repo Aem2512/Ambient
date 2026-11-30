@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.0
+- New Icon Shape setting: Squircle (default), Circle, Rounded Square or Original. Every icon gets the same shape; icons without a full-square design (older apps, some icon packs) sit on a white plate in that shape, so all icons look consistent.
+
 ## 0.5.2
 - Blurred Background: a short, soft black vignette at the screen edges, following the display's rounded corners, so the blurred wallpaper melts into the phone's black bezel.
 

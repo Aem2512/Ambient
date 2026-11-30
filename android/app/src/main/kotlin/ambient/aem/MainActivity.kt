@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Content, Packs, Advanced, Log }
+private enum class Screen { Main, Content, Packs, Shape, Advanced, Log }
 
 @Composable
 private fun SettingsApp(tick: Int) {
@@ -115,6 +115,7 @@ private fun SettingsApp(tick: Int) {
                         Screen.Main -> MainPage(tick) { screen = it }
                         Screen.Content -> ContentPage(back)
                         Screen.Packs -> PacksPage(back)
+                        Screen.Shape -> ShapePage(back)
                         Screen.Advanced -> AdvancedPage(back) { screen = it }
                         Screen.Log -> LogPage(back)
                     }
@@ -195,6 +196,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
         }
     }
     var timeout by remember { mutableIntStateOf(P.timeout(ctx)) }
+    val shapeKey = remember(tick) { P.iconShape(ctx) }
     var iconSize by remember { mutableIntStateOf(P.iconSize(ctx)) }
     var textSize by remember { mutableIntStateOf(P.textSize(ctx)) }
 
@@ -233,7 +235,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             }
             item {
                 GroupCard {
-                    val n = 11
+                    val n = 12
                     PrefSwitch("Enabled", P.ENABLED, cardListPositionOf(0, n))
                     PrefSwitch("Contact Photos", P.PHOTOS, cardListPositionOf(1, n))
                     PrefSwitch("Blurred Background", P.BLUR, cardListPositionOf(2, n))
@@ -281,6 +283,12 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         statusText = packName,
                         cardListPosition = cardListPositionOf(10, n),
                         onClick = { go(Screen.Packs) },
+                    )
+                    ArrowPreference(
+                        title = "Icon Shape",
+                        statusText = SHAPES.firstOrNull { it.first == shapeKey }?.second ?: "Squircle",
+                        cardListPosition = cardListPositionOf(11, n),
+                        onClick = { go(Screen.Shape) },
                     )
                 }
             }
@@ -432,6 +440,33 @@ private fun PacksPage(back: () -> Unit) {
                             onClick = { cur = pkg; P.iconPack(ctx, pkg) },
                             startAction = icon,
                             cardListPosition = cardListPositionOf(i, rows.size),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- icon shape
+
+private val SHAPES = listOf("squircle" to "Squircle", "circle" to "Circle", "rounded" to "Rounded Square", "original" to "Original")
+
+@Composable
+private fun ShapePage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var cur by remember { mutableStateOf(P.iconShape(ctx)) }
+    Page(title = "Icon Shape", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    SHAPES.forEachIndexed { i, (key, name) ->
+                        RadioButtonPreference(
+                            title = name,
+                            summary = if (key == "original") "As each app draws it" else null,
+                            selected = key == cur,
+                            onClick = { cur = key; P.iconShape(ctx, key) },
+                            cardListPosition = cardListPositionOf(i, SHAPES.size),
                         )
                     }
                 }

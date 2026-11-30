@@ -7,6 +7,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Path;
@@ -121,22 +124,74 @@ final class Icons {
             try { d = c.getPackageManager().getApplicationIcon(pkg); }
             catch (Exception e) { d = c.getPackageManager().getDefaultActivityIcon(); }
         }
+        String shape = P.iconShape(c);
         Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
-        if (!packed && d instanceof AdaptiveIconDrawable) {
-            AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
-            Path clip = new Path();
-            float r = size * 0.225f;
-            clip.addRoundRect(new RectF(0, 0, size, size), r, r, Path.Direction.CW);
-            cv.clipPath(clip);
-            int o = Math.round(size * 0.25f), s = Math.round(size * 1.5f);
-            if (a.getBackground() != null) { a.getBackground().setBounds(-o, -o, s - o, s - o); a.getBackground().draw(cv); }
-            if (a.getForeground() != null) { a.getForeground().setBounds(-o, -o, s - o, s - o); a.getForeground().draw(cv); }
-        } else {
+        if ("original".equals(shape)) {   // as the app (or icon pack) draws it, system mask for adaptive icons
             d.setBounds(0, 0, size, size);
             d.draw(cv);
+            return b;
         }
+        // the square artwork that gets cut to the shape
+        Bitmap art = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas ac = new Canvas(art);
+        if (!packed && d instanceof AdaptiveIconDrawable) {
+            AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
+            int o = Math.round(size * 0.25f), s = Math.round(size * 1.5f);
+            if (a.getBackground() != null) { a.getBackground().setBounds(-o, -o, s - o, s - o); a.getBackground().draw(ac); }
+            if (a.getForeground() != null) { a.getForeground().setBounds(-o, -o, s - o, s - o); a.getForeground().draw(ac); }
+        } else {
+            Bitmap raw = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, size, size);
+            d.draw(new Canvas(raw));
+            if (coverage(raw) >= 0.9f) {
+                ac.drawBitmap(raw, 0, 0, null);   // already fills its square: just cut it
+            } else {
+                // its own shape or transparent edges: put it on a white plate, like modern launchers do
+                ac.drawColor(Color.WHITE);
+                float k = 0.72f, off = size * (1 - k) / 2f;
+                RectF r = new RectF(off, off, size - off, size - off);
+                ac.drawBitmap(raw, null, r, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+            }
+        }
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        cv.drawPath(shapePath(shape, size), p);
         return b;
+    }
+
+    /** Share of the square the icon covers with (nearly) opaque pixels. */
+    private static float coverage(Bitmap raw) {
+        int n = 24, hit = 0, w = raw.getWidth(), h = raw.getHeight();
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
+            int px = raw.getPixel(Math.min(w - 1, (int) ((i + 0.5f) * w / n)), Math.min(h - 1, (int) ((j + 0.5f) * h / n)));
+            if (Color.alpha(px) > 200) hit++;
+        }
+        return hit / (float) (n * n);
+    }
+
+    static Path shapePath(String shape, int size) {
+        Path p = new Path();
+        float h = size / 2f;
+        switch (shape) {
+            case "circle":
+                p.addCircle(h, h, h, Path.Direction.CW);
+                break;
+            case "rounded":
+                p.addRoundRect(new RectF(0, 0, size, size), size * 0.225f, size * 0.225f, Path.Direction.CW);
+                break;
+            default: {   // squircle: superellipse |x|^5 + |y|^5 = 1, smooth continuous corners
+                int steps = 96;
+                for (int i = 0; i <= steps; i++) {
+                    double t = 2 * Math.PI * i / steps, ct = Math.cos(t), st = Math.sin(t);
+                    float x = (float) (h + h * Math.signum(ct) * Math.pow(Math.abs(ct), 0.4));
+                    float y = (float) (h + h * Math.signum(st) * Math.pow(Math.abs(st), 0.4));
+                    if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+                }
+                p.close();
+            }
+        }
+        return p;
     }
 
     /** A drawable as a circular-cropped bitmap. */

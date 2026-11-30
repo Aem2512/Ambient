@@ -69,6 +69,11 @@ final class P {
         return on(c, CONTENT_ALL) || !contentOff(c).contains(pkg);
     }
 
+    static final String ICON_SHAPE = "iconShape";
+    /** squircle, circle, rounded, original */
+    static String iconShape(Context c) { return sp(c).getString(ICON_SHAPE, "squircle"); }
+    static void iconShape(Context c, String s) { sp(c).edit().putString(ICON_SHAPE, s).apply(); }
+
     static String iconPack(Context c) { return sp(c).getString(ICON_PACK, ""); }
     static void iconPack(Context c, String pkg) { sp(c).edit().putString(ICON_PACK, pkg).apply(); }
 
