@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4
+- Fine Tuning shows which blur sliders are in use: with Noctis as the wallpaper the Behind Noctis ones apply, not Blurred Background.
+- Debug log: the "shown" line now records the blur and darkness actually used.
+
 ## 0.9.3
 - Smoother Blurred Background: the blur is set once instead of being changed every few frames (each change re-laid-out the whole layer). A black cover fades in its place, and on the way out the system fades the whole layer into the lock screen.
 - Face unlock: tapping Ambient or raising the phone now asks ColorOS to unlock, which starts the face scan (the PIN pad appears if your face is not recognised). Advanced > Face Unlock on Tap or Raise turns this off.

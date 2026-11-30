@@ -146,7 +146,8 @@ public class GlanceActivity extends Activity implements SensorEventListener {
                 }
             });
         }
-        P.log(this, "shown " + it.pkg + (blurMode ? (noctis ? " (Noctis, light blur)" : blurOk ? " (system blur)" : " (system blur off, wallpaper-colour glow)") : " (black)"));
+        P.log(this, "shown " + it.pkg + (blurMode ? (noctis ? " (Noctis, light blur)" : blurOk ? " (system blur)" : " (system blur off, wallpaper-colour glow)") : " (black)")
+                + (blurMode ? " blur " + Math.round(maxBlur / dp) + "dp, dark " + P.tune(this, noctis ? P.T_N_DIM : P.T_DARK) + "%" : ""));
     }
 
     @Override
