@@ -201,9 +201,30 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
             wake = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                     | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP | android.os.PowerManager.ON_AFTER_RELEASE, "ambient:wake");
             wake.acquire(4000);
+            h.postDelayed(this::checkWake, 1000);
         } catch (Throwable t) {
             P.log(this, "wake failed: " + t);
+            checkWake();
         }
+    }
+
+    /**
+     * Some phones (Samsung One UI) ignore the wake request: the screen stays in AOD with this layer
+     * hidden on top, its animations paused. Then the layer goes at once (AOD shows again) and the
+     * notification is shown with Classic Mode's window, which turns the screen on itself.
+     */
+    private void checkWake() {
+        if (finished) return;
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        android.content.SharedPreferences sp = P.sp(this);
+        if (pm.isInteractive()) { sp.edit().putInt(P.WAKE_FAILS, 0).apply(); return; }
+        int fails = sp.getInt(P.WAKE_FAILS, 0) + 1;
+        sp.edit().putInt(P.WAKE_FAILS, fails).putBoolean(P.NO_WAKE, fails >= 2).apply();
+        P.log(this, "screen did not wake for the layer (" + fails + "x), using the classic window"
+                + (fails >= 2 ? " from now on" : ""));
+        Item it = item;
+        finishNow();
+        if (it != null) GlanceActivity.launch(this, it);
     }
 
     // ---------------------------------------------------------------- views
@@ -551,6 +572,8 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     /** toSleep: fade the content and turn the screen off; otherwise dissolve into the lock screen. */
     private void dismiss(boolean toSleep) {
         if (leaving && toSleep) return;
+        // screen already off: animations would wait for the next wake, so just go
+        if (!getSystemService(android.os.PowerManager.class).isInteractive()) { finishNow(); return; }
         leaving = true;
         h.removeCallbacks(timeoutRun);
         if (toSleep) {

@@ -1272,7 +1272,7 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
                     PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 3), icon = tile(COUIIcons.Hide, 0xFF8E8E93))
                     PrefSwitch(
                         "Classic Mode", P.CLASSIC, cardListPositionOf(1, 3), icon = tile(COUIIcons.Theme, 0xFFAF52DE),
-                        summary = "A full-screen window instead of a layer over the lock screen. Face and fingerprint unlock then wait until it is dismissed.",
+                        summary = (if (P.sp(ctx).getBoolean(P.NO_WAKE, false)) "Used automatically: this phone does not let the layer wake the screen. " else "") + "A full-screen window instead of a layer over the lock screen. Face and fingerprint unlock then wait until it is dismissed.",
                     )
                     PrefSwitch(
                         "Debug Logging", P.DEBUG, cardListPositionOf(2, 3), icon = tile(COUIIcons.Report, 0xFFFF9500),

@@ -46,7 +46,16 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     /** Launch (or update) the ambient screen. */
     static void show(Context c, Item it) {
         // Default: a layer over the lock screen (face / fingerprint unlock keep working underneath).
-        if (!P.on(c, P.CLASSIC) && SleepService.instance != null) { GlanceOverlay.show(SleepService.instance, it); return; }
+        // Phones that refuse to wake the screen for the layer (Samsung One UI) use this window instead.
+        if (!P.on(c, P.CLASSIC) && !P.sp(c).getBoolean(P.NO_WAKE, false) && SleepService.instance != null) {
+            GlanceOverlay.show(SleepService.instance, it);
+            return;
+        }
+        launch(c, it);
+    }
+
+    /** The full-screen window: it turns the screen on itself, which every phone allows. */
+    static void launch(Context c, Item it) {
         GlanceActivity g = live;
         if (g != null) { g.post(it); return; }
         pending = it;

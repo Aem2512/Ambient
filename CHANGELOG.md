@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+- Samsung (One UI): Ambient stayed hidden over Always On Display and never left. Phones that don't let it wake the screen now get the Classic Mode window automatically.
+- Ambient no longer waits for the screen to come back before leaving.
+
 ## 1.3.2
 - Nearby Devices is optional: the Setup card on the main page only shows when a permission Ambient needs (Notification Access, Accessibility, Battery) is off.
 

@@ -28,6 +28,9 @@ final class P {
     static final String GUIDE_DONE = "guideDone";
     static final String UNLOCK = "unlockOnTap";
     static final String TAP_OPEN = "tapOpen";
+    /** Set when this phone would not wake the screen for the layer (twice in a row): Classic Mode's window is used. */
+    static final String NO_WAKE = "overlayNoWake";
+    static final String WAKE_FAILS = "overlayWakeFails";
     static final String SLIDER_HAPTIC = "sliderHaptic";
     static final String CONTENT_ALL = "contentAll";
     static final String CONTENT_OFF = "contentOff";
