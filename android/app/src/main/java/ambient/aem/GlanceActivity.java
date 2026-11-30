@@ -105,13 +105,13 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         blurMode = P.on(this, P.BLUR);
         WindowManager wm = getSystemService(WindowManager.class);
         blurOk = blurMode && wm != null && wm.isCrossWindowBlurEnabled();
-        maxBlur = Math.round(48 * dp);
+        maxBlur = Math.round(30 * dp);   // tuned on the phone against ShortLook (48 dp was too strong)
         // Blur mode: the wallpaper is drawn behind this window (the locked screen behind an
         // occluding window can be black), blurred by the system when cross-window blur is on.
         if (blurMode) w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         // ShortLook's dark blur, measured over a pure white wallpaper: white comes out as grey 31/255,
         // i.e. 88% black over the blur (alpha 224).
-        scrim = new ColorDrawable(blurMode && blurOk ? 0xE0000000 : 0x00000000);
+        scrim = new ColorDrawable(blurMode && blurOk ? 0xD0000000 : 0x00000000);   // 82%, a touch lighter than measured: Android's blur reads darker
         w.setBackgroundDrawable(scrim);
 
         buildViews();
@@ -256,9 +256,9 @@ public class GlanceActivity extends Activity implements SensorEventListener {
             if (wc == null) wc = wpm.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
             if (wc != null) {
                 // same 12% brightness as the measured ShortLook blur
-                a = dim(wc.getPrimaryColor().toArgb(), 0.122f);
-                b = dim(wc.getSecondaryColor() != null ? wc.getSecondaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.11f);
-                c = dim(wc.getTertiaryColor() != null ? wc.getTertiaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.10f);
+                a = dim(wc.getPrimaryColor().toArgb(), 0.15f);
+                b = dim(wc.getSecondaryColor() != null ? wc.getSecondaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.135f);
+                c = dim(wc.getTertiaryColor() != null ? wc.getTertiaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.12f);
             }
         } catch (Throwable t) { P.log(this, "wallpaper colours failed: " + t); }
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{a, b, c});
