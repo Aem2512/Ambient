@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.6
+- Going back to sleep no longer flashes the lock screen: Ambient's layer stays solid black until the screen is really off (ColorOS animates the screen off), then goes away, so it fades straight into AOD again.
+
 ## 0.9.5
 - Touching the fingerprint area no longer starts the face scan: the finger scan goes through. (Ambient uses the system's sensor position when it publishes one, otherwise the usual lower-middle spot.)
 - New Unlock choice (setup guide and Advanced): Face and Fingerprint, or Fingerprint Only. Defaults to Fingerprint Only when a fingerprint is enrolled, since ColorOS face unlock is not visible to apps.

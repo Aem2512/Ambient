@@ -169,7 +169,10 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         screenRx = new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
-                    finishNow();
+                    // the display is still fading out: stay black a moment, then go
+                    coverBlack();
+                    h.removeCallbacksAndMessages(null);
+                    h.postDelayed(GlanceOverlay.this::finishNow, 500);
                 } else if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) {
                     P.log(c, "unlocked (face / fingerprint), dismiss");
                     dismiss(false);
@@ -492,8 +495,11 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         h.removeCallbacks(timeoutRun);
         if (toSleep) {
             Runnable sleep = () -> {
+                // stay as solid black until the screen is really off (SCREEN_OFF removes the layer);
+                // removing it earlier shows the lock screen while ColorOS animates the screen off
+                coverBlack();
                 SleepService.sleep();
-                h.postDelayed(this::finishNow, 150);
+                h.postDelayed(this::finishNow, 2500);   // fallback if the screen never goes off
             };
             if (blurMode) {
                 // the blurred wallpaper dims to black with the content, then the screen goes off
@@ -572,6 +578,15 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
             }
         }
         dismiss(false);
+    }
+
+    /** Everything black: content hidden, the black cover fully on. */
+    private void coverBlack() {
+        if (anim != null) { anim.removeAllListeners(); anim.cancel(); }
+        if (dimAnim != null) { dimAnim.removeAllListeners(); dimAnim.cancel(); }
+        if (revealAnim != null) { revealAnim.removeAllListeners(); revealAnim.cancel(); }
+        content.setAlpha(0f);
+        shade.setAlpha(1f);
     }
 
     private void finishNow() {
