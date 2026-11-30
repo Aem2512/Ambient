@@ -768,13 +768,17 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
         PageList {
             item {
                 GroupCard {
-                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 3))
+                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 4))
                     PrefSwitch(
-                        "Classic Mode", P.CLASSIC, cardListPositionOf(1, 3),
+                        "Face Unlock on Tap or Raise", P.UNLOCK, cardListPositionOf(1, 4),
+                        summary = "Tapping Ambient or raising the phone asks ColorOS to unlock, which starts the face scan. If your face is not recognised, the PIN pad appears.",
+                    )
+                    PrefSwitch(
+                        "Classic Mode", P.CLASSIC, cardListPositionOf(2, 4),
                         summary = "A full-screen window instead of a layer over the lock screen. Face and fingerprint unlock then wait until it is dismissed.",
                     )
                     PrefSwitch(
-                        "Debug Logging", P.DEBUG, cardListPositionOf(2, 3),
+                        "Debug Logging", P.DEBUG, cardListPositionOf(3, 4),
                         summary = "Only app names and events, never what a notification says. Erased when turned off.",
                     ) { on -> if (!on) P.clearLog(ctx) }
                 }

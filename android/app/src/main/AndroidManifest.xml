@@ -41,6 +41,16 @@
             android:turnScreenOn="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
 
+        <activity
+            android:name=".UnlockActivity"
+            android:exported="false"
+            android:theme="@style/Glance"
+            android:launchMode="singleInstance"
+            android:taskAffinity="ambient.aem.unlock"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:showWhenLocked="true" />
+
         <service
             android:name=".NotifService"
             android:exported="true"

@@ -123,7 +123,9 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         // Blur mode: the wallpaper is drawn behind this window (the locked screen behind an
         // occluding window can be black), blurred by the system when cross-window blur is on.
         // The real lock screen (clock, wallpaper, Noctis) sits right behind this layer: blur it.
-        if (blurOk) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(0); }
+        // Set once at full strength: changing it means a window re-layout, which stutters. A black
+        // cover over it fades instead, and on the way out the system fades the whole layer.
+        if (blurOk) { lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; lp.setBlurBehindRadius(maxBlur); }
         // ShortLook's dark blur, measured over a pure white wallpaper: white comes out as grey 31/255,
         // i.e. 88% black over the blur (alpha 224).
         int darkA = Math.round(P.tune(this, noctis ? P.T_N_DIM : P.T_DARK) * 2.55f);
@@ -255,7 +257,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         content.addView(label, lp(-6));
 
         root.setOnTouchListener((v, e) -> {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) dismiss(false);
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) userDismiss();
             return true;
         });
         this.root = root;
@@ -438,13 +440,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     }
 
     private void setWindowBlur(int r) {
-        if (!blurOk || r == lastBlur) return;
-        if (lastBlur >= 0 && Math.abs(r - lastBlur) < 2 && r != 0 && r != maxBlur) return;
-        lastBlur = r;
-        lp.setBlurBehindRadius(r);
-        if (added && !finished) {
-            try { wmgr.updateViewLayout(root, lp); } catch (Throwable ignored) {}
-        }
+        // the layer's blur is fixed (see create); nothing to animate here
     }
 
     private void animateTo(float target, int fullMs) { animateTo(target, fullMs, null); }
@@ -469,11 +465,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     private void applyReveal() {
         float r = reveal;
         if (blurMode) {
-            shade.setAlpha(shadeFrom * (1 - r));
-            scrim.setAlpha(Math.round(255 * (1 - r)));
-            if (glow != null) glow.setAlpha(1 - r);
-            if (vignette != null) vignette.setAlpha(1 - r);
-            setWindowBlur(Math.round((1 - r) * maxBlur));
+            shade.setAlpha(shadeFrom * (1 - r));   // background stays; the window fade takes it away
         } else {
             shade.setAlpha(1 - r);
         }
@@ -516,13 +508,13 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         shadeFrom = blurMode ? shade.getAlpha() : 0f;
         if (revealAnim != null) revealAnim.cancel();
         revealAnim = ValueAnimator.ofFloat(reveal, 1);
-        revealAnim.setDuration(Math.max(1, Math.round(outMs * 1.2f * (1 - reveal))));
+        revealAnim.setDuration(Math.max(1, Math.round((blurMode ? outMs : outMs * 1.2f) * (1 - reveal))));
         revealAnim.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
         revealAnim.addUpdateListener(a -> { reveal = (float) a.getAnimatedValue(); applyReveal(); });
         revealAnim.addListener(new android.animation.AnimatorListenerAdapter() {
             boolean cancelled;
             @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
-            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) finishNow(); }
+            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) removeFading(); }
         });
         revealAnim.start();
     }
@@ -539,6 +531,39 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
             @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) end.run(); }
         });
         dimAnim.start();
+    }
+
+    /** Leave with the system fading the whole layer (blur included) into the lock screen. */
+    private void removeFading() {
+        if (finished || !added || !blurMode) { finishNow(); return; }
+        try {
+            lp.windowAnimations = R.style.AmbientExit;
+            wmgr.updateViewLayout(root, lp);
+            finished = true;
+            if (live == this) live = null;
+            h.removeCallbacksAndMessages(null);
+            if (sm != null) sm.unregisterListener(this);
+            try { if (screenRx != null) unregisterReceiver(screenRx); } catch (Throwable ignored) {}
+            wmgr.removeView(root);
+            try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            finished = false;
+            finishNow();
+        }
+    }
+
+    /** Tap or raise: show the lock screen and (if on) ask ColorOS to unlock, which starts the face scan. */
+    private void userDismiss() {
+        if (!leaving && P.on(this, P.UNLOCK)) {
+            try {
+                startActivity(new Intent(this, UnlockActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS));
+                P.log(this, "asked to unlock (face scan)");
+            } catch (Throwable t) {
+                P.log(this, "unlock request failed: " + t);
+            }
+        }
+        dismiss(false);
     }
 
     private void finishNow() {
@@ -660,7 +685,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         double deg = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, dot / n))));
         if (deg > 32 && !leaving) {
             P.log(this, "raised (" + Math.round(deg) + " deg), dismiss");
-            dismiss(false);
+            userDismiss();
         }
     }
 

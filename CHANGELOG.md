@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3
+- Smoother Blurred Background: the blur is set once instead of being changed every few frames (each change re-laid-out the whole layer). A black cover fades in its place, and on the way out the system fades the whole layer into the lock screen.
+- Face unlock: tapping Ambient or raising the phone now asks ColorOS to unlock, which starts the face scan (the PIN pad appears if your face is not recognised). Advanced > Face Unlock on Tap or Raise turns this off.
+
 ## 0.9.2
 - A red warning at the top of Settings when something Ambient needs is off (Notification Access, Accessibility, Battery), e.g. after Phone Manager switches Accessibility off. Tap it to open the setup guide; the × hides it until a different permission goes missing.
 - Send Test Notification is back to how it was (locks the phone, then shows the test).
