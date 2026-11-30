@@ -52,7 +52,10 @@ public class NotifService extends NotificationListenerService {
         if (why != null) { P.log(this, "skip " + pkg + ": " + why); return; }
 
         Item it = build(sbn);
-        P.log(this, "candidate " + pkg + " \"" + it.title + "\" count " + it.count);
+        Ranking rk = new Ranking();
+        it.sysHidden = Privacy.hidesContent(this, sbn, map != null && map.getRanking(sbn.getKey(), rk) ? rk : null);
+        if (it.sysHidden) { it.title = ""; it.text = ""; it.photo = null; }   // never even kept in memory
+        P.log(this, "candidate " + pkg + " count " + it.count + (it.sysHidden ? " (content hidden by Android)" : ""));
 
         GlanceActivity live = GlanceActivity.live;
         if (live != null) { live.post(it); return; }   // already showing: stack or replace

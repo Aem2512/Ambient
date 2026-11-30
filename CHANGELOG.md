@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+- Follows Android's lock-screen privacy: when the system would hide a notification's content on the lock screen (hide sensitive content, an app's own lock-screen setting, or one-time codes on Android 15+), Ambient shows only the app icon, its name and "Notification". No sender, photo or text.
+- Show Content: apps whose content Android hides are marked "Hidden by Android" and can't be switched on in Ambient.
+- Debug log: no sender names or device names any more, only app names and events. Kept small and erased as soon as Debug Logging is turned off. Ambient keeps no notification history.
+
 ## 0.6.1
 - Blurred Background: when the screen goes back to sleep, the blurred wallpaper now dims smoothly to black together with the icon and text before the screen turns off (no more sudden cut).
 

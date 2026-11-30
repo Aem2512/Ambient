@@ -88,7 +88,7 @@ final class P {
         synchronized (LOCK) {
             try {
                 File f = logFile(c);
-                if (f.length() > 256 * 1024) trim(f);
+                if (f.length() > 48 * 1024) trim(f);
                 try (FileOutputStream o = new FileOutputStream(f, true)) {
                     o.write((FMT.format(new Date()) + "  " + msg + "\n").getBytes(StandardCharsets.UTF_8));
                 }
@@ -99,7 +99,7 @@ final class P {
     private static void trim(File f) throws Exception {
         byte[] keep;
         try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
-            long n = r.length(), from = n - 128 * 1024;
+            long n = r.length(), from = n - 24 * 1024;
             keep = new byte[(int) (n - from)];
             r.seek(from);
             r.readFully(keep);

@@ -138,12 +138,12 @@ private fun PageList(content: LazyListScope.() -> Unit) {
 
 /** A switch bound to a saved setting. */
 @Composable
-private fun PrefSwitch(title: String, key: String, pos: CardListPosition, summary: String? = null) {
+private fun PrefSwitch(title: String, key: String, pos: CardListPosition, summary: String? = null, onChange: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
     var v by remember(key) { mutableStateOf(P.on(ctx, key)) }
     SwitchPreference(
         checked = v,
-        onCheckedChange = { v = it; P.set(ctx, key, it) },
+        onCheckedChange = { v = it; P.set(ctx, key, it); onChange(it) },
         title = title,
         summary = summary,
         cardListPosition = pos,
@@ -354,6 +354,8 @@ private fun ContentPage(back: () -> Unit) {
     var all by remember { mutableStateOf(P.on(ctx, P.CONTENT_ALL)) }
     var off by remember { mutableStateOf(P.contentOff(ctx).toSet()) }
     var query by rememberSaveable { mutableStateOf("") }
+    val sysAll = remember { Privacy.hidesAll(ctx) }
+    val sysApps = remember { Privacy.hiddenApps(ctx) }
     val apps by produceState<List<AppEntry>>(emptyList()) {
         value = withContext(Dispatchers.IO) { loadApps(ctx) }
     }
@@ -366,7 +368,8 @@ private fun ContentPage(back: () -> Unit) {
                         checked = show,
                         onCheckedChange = { show = it; P.set(ctx, P.CONTENT, it) },
                         title = "Show Content",
-                        summary = "Message text under the title",
+                        summary = if (sysAll) "Android hides notification content on your lock screen, so Ambient does too"
+                            else "Message text under the title. Apps whose content Android hides on the lock screen stay hidden",
                         cardListPosition = cardListPositionOf(0, 1),
                     )
                 }
@@ -400,9 +403,12 @@ private fun ContentPage(back: () -> Unit) {
                 val list = if (q.isEmpty()) apps else apps.filter { it.name.contains(q, ignoreCase = true) }
                 itemsIndexed(list, key = { _, a -> a.pkg }) { i, a ->
                     val pos = cardListPositionOf(i, list.size)
+                    val forced = sysAll || a.pkg in sysApps
                     LazyGroupRow(position = pos) {
                         SwitchPreference(
-                            checked = a.pkg !in off,
+                            checked = !forced && a.pkg !in off,
+                            enabled = !forced,
+                            summary = if (forced) "Hidden by Android" else null,
                             onCheckedChange = { on ->
                                 P.contentFor(ctx, a.pkg, on)
                                 off = P.contentOff(ctx).toSet()
@@ -487,7 +493,10 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit) {
             item {
                 GroupCard {
                     PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 2))
-                    PrefSwitch("Debug Logging", P.DEBUG, cardListPositionOf(1, 2))
+                    PrefSwitch(
+                        "Debug Logging", P.DEBUG, cardListPositionOf(1, 2),
+                        summary = "Only app names and events, never what a notification says. Erased when turned off.",
+                    ) { on -> if (!on) P.clearLog(ctx) }
                 }
             }
             item { SectionHeader("Log") }

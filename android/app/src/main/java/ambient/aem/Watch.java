@@ -27,7 +27,7 @@ final class Watch {
                 boolean watch = (bc != null && bc.getMajorDeviceClass() == BluetoothClass.Device.Major.WEARABLE)
                         || name.contains("watch") || name.contains("band");
                 if (watch && Boolean.TRUE.equals(isConn.invoke(d))) {
-                    P.log(c, "watch connected: " + d.getName());
+                    P.log(c, "watch connected");
                     return true;
                 }
             }

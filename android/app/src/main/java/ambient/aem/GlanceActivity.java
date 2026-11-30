@@ -301,7 +301,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     private void bind(Item it) {
         item = it;
         boolean stacked = it.count > 1;
-        boolean showPhoto = !stacked && it.photo != null && P.on(this, P.PHOTOS);
+        boolean showPhoto = !stacked && !it.sysHidden && it.photo != null && P.on(this, P.PHOTOS);
         imgFrame.setVisibility(P.on(this, P.HIDE_ICON) ? View.GONE : View.VISIBLE);
 
         FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) main.getLayoutParams();
@@ -334,10 +334,10 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         badge.setTranslationX(half * 0.78f);
         badge.setTranslationY(-half * 0.78f);
 
-        String t = stacked ? it.count + " Notifications" : it.title;
+        String t = stacked ? it.count + " Notifications" : it.sysHidden ? "Notification" : it.title;
         title.setText(t);
         title.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
-        String body = stacked || !P.showContent(this, it.pkg) ? "" : it.text;
+        String body = stacked || it.sysHidden || !P.showContent(this, it.pkg) ? "" : it.text;
         text.setText(body);
         text.setVisibility(body.isEmpty() ? View.GONE : View.VISIBLE);
         label.setText(it.label.toUpperCase(Locale.getDefault()));
