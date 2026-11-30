@@ -65,7 +65,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final PathInterpolator ease = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
     private float dp, k, kt;   // icon scale, text scale
-    private boolean blurMode, blurOk;
+    private boolean blurMode, blurOk, noctis;
     private int maxBlur;
 
     private View shade, glow, vignette;
@@ -106,12 +106,16 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         WindowManager wm = getSystemService(WindowManager.class);
         blurOk = blurMode && wm != null && wm.isCrossWindowBlurEnabled();
         maxBlur = Math.round(30 * dp);   // tuned on the phone against ShortLook (48 dp was too strong)
+        // Noctis is fine white dots on black: a full blur and dim would wipe it (and its wave) out,
+        // so behind Noctis the touch is light and the dots stay visible.
+        noctis = blurMode && isNoctis();
+        if (noctis) maxBlur = Math.round(5 * dp);
         // Blur mode: the wallpaper is drawn behind this window (the locked screen behind an
         // occluding window can be black), blurred by the system when cross-window blur is on.
         if (blurMode) w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         // ShortLook's dark blur, measured over a pure white wallpaper: white comes out as grey 31/255,
         // i.e. 88% black over the blur (alpha 224).
-        scrim = new ColorDrawable(blurMode && blurOk ? 0xD0000000 : 0x00000000);   // 82%, a touch lighter than measured: Android's blur reads darker
+        scrim = new ColorDrawable(!blurMode ? 0 : noctis ? 0x40000000 : blurOk ? 0xD0000000 : 0);   // 82%, a touch lighter than measured: Android's blur reads darker
         w.setBackgroundDrawable(scrim);
 
         buildViews();
@@ -136,7 +140,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
                 }
             });
         }
-        P.log(this, "shown " + it.pkg + (blurMode ? (blurOk ? " (system blur)" : " (system blur off, wallpaper-colour glow)") : " (black)"));
+        P.log(this, "shown " + it.pkg + (blurMode ? (noctis ? " (Noctis, light blur)" : blurOk ? " (system blur)" : " (system blur off, wallpaper-colour glow)") : " (black)"));
     }
 
     @Override
@@ -186,7 +190,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     private void buildViews() {
         FrameLayout root = new FrameLayout(this);
-        if (blurMode && !blurOk) {
+        if (blurMode && !blurOk && !noctis) {
             // No system blur available: a soft field of the wallpaper's own colours instead.
             glow = new View(this);
             glow.setBackground(wallpaperGlow());
@@ -535,6 +539,15 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         finish();
         if (android.os.Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0);
         else overridePendingTransition(0, 0);
+    }
+
+    private boolean isNoctis() {
+        try {
+            android.app.WallpaperInfo wi = android.app.WallpaperManager.getInstance(this).getWallpaperInfo();
+            return wi != null && "voidzen.aem".equals(wi.getPackageName());
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** Wallpaper command: a live wallpaper that knows it (Noctis) rings a wave out from the icon. */

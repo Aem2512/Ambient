@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.4
+- Blurred Background with Noctis as the live wallpaper: only a light blur and a light dim, so the Noctis dots and its notification wave stay visible behind the icon (the full blur wiped the fine dots out to black). Other wallpapers keep the ShortLook-matched blur.
+
 ## 0.7.3
 - Blurred Background: lighter blur (30 dp instead of 48) and slightly less darkening (82% instead of 88%), closer to ShortLook on the phone. Vignette unchanged.
 
