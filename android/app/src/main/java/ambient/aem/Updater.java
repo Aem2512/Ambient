@@ -1,0 +1,241 @@
+package ambient.aem;
+
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.Uri;
+import android.provider.Settings;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URL;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.IntConsumer;
+
+import javax.net.ssl.HttpsURLConnection;
+
+/**
+ * In-app updates from this app's GitHub releases. The only thing Ambient ever uses the internet
+ * for. No notifications: results show on the Updates page. A downloaded APK is installed only when
+ * it is the same app, newer, and signed with the same key as the installed one.
+ */
+final class Updater {
+    private Updater() {}
+
+    private static final String API = "https://api.github.com/repos/Aem2512/Ambient/releases/latest";
+    private static final int JOB_ID = 4242;
+
+    static final String[] KEYS = {"updLatest", "updNotes", "updUrl", "updChecked"};   // not settings: never backed up
+
+    // ---------------------------------------------------------------- state
+
+    static String latest(Context c) { return P.sp(c).getString("updLatest", null); }
+    static String notes(Context c) { return P.sp(c).getString("updNotes", ""); }
+    static String url(Context c) { return P.sp(c).getString("updUrl", null); }
+    static long checked(Context c) { return P.sp(c).getLong("updChecked", 0); }
+
+    static String current(Context c) {
+        try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; }
+        catch (Exception e) { return "0"; }
+    }
+
+    /** Is version a newer than b ("1.0.10" > "1.0.9")? */
+    static boolean newer(String a, String b) {
+        if (a == null || b == null) return false;
+        String[] x = a.split("[^0-9]+"), y = b.split("[^0-9]+");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length && !x[i].isEmpty() ? Integer.parseInt(x[i]) : 0;
+            int q = i < y.length && !y[i].isEmpty() ? Integer.parseInt(y[i]) : 0;
+            if (p != q) return p > q;
+        }
+        return false;
+    }
+
+    static boolean available(Context c) { return url(c) != null && newer(latest(c), current(c)); }
+
+    // ---------------------------------------------------------------- check
+
+    /** Asks GitHub for the latest release. Returns its version, or null when it could not check. */
+    static String check(Context c) {
+        HttpsURLConnection con = null;
+        try {
+            con = (HttpsURLConnection) new URL(API).openConnection();
+            con.setConnectTimeout(15000);
+            con.setReadTimeout(15000);
+            con.setRequestProperty("Accept", "application/vnd.github+json");
+            con.setRequestProperty("User-Agent", "Ambient-Updater");
+            if (con.getResponseCode() != 200) { P.log(c, "update check: HTTP " + con.getResponseCode()); return null; }
+            JSONObject j;
+            try (InputStream in = con.getInputStream()) { j = new JSONObject(readAll(in, 1024 * 1024)); }
+            String tag = j.getString("tag_name").replaceFirst("^[vV]", "");
+            String apk = null;
+            JSONArray as = j.optJSONArray("assets");
+            if (as != null) for (int i = 0; i < as.length(); i++) {
+                JSONObject a = as.getJSONObject(i);
+                if (a.optString("name").endsWith(".apk")) { apk = a.getString("browser_download_url"); break; }
+            }
+            SharedPreferences.Editor e = P.sp(c).edit()
+                    .putString("updLatest", tag).putString("updNotes", j.optString("body", ""))
+                    .putLong("updChecked", System.currentTimeMillis());
+            if (apk != null) e.putString("updUrl", apk); else e.remove("updUrl");
+            e.apply();
+            P.log(c, "update check: latest " + tag + ", installed " + current(c));
+            return tag;
+        } catch (Throwable t) {
+            P.log(c, "update check failed: " + t.getClass().getSimpleName());
+            return null;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    private static String readAll(InputStream in, int max) throws java.io.IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) { b.write(buf, 0, n); if (b.size() > max) throw new java.io.IOException("too large"); }
+        return b.toString("UTF-8");
+    }
+
+    // ---------------------------------------------------------------- download + verify
+
+    /** Downloads the update APK (progress 0..100). Returns the file, or null if it failed or is not genuine. */
+    static File download(Context c, IntConsumer progress) {
+        String u = url(c);
+        if (u == null) return null;
+        File f = new File(c.getCacheDir(), "update.apk");
+        HttpsURLConnection con = null;
+        try {
+            con = (HttpsURLConnection) new URL(u).openConnection();
+            con.setInstanceFollowRedirects(true);
+            con.setConnectTimeout(15000);
+            con.setReadTimeout(30000);
+            con.setRequestProperty("User-Agent", "Ambient-Updater");
+            if (con.getResponseCode() != 200) return null;
+            long total = con.getContentLengthLong(), done = 0;
+            int last = -1;
+            try (InputStream in = con.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    done += n;
+                    if (done > 200L * 1024 * 1024) throw new java.io.IOException("too large");
+                    int pct = total > 0 ? (int) (done * 100 / total) : -1;
+                    if (pct != last && progress != null) { last = pct; progress.accept(pct); }
+                }
+            }
+            if (!genuine(c, f)) { f.delete(); P.log(c, "update rejected: not signed with Ambient's key"); return null; }
+            return f;
+        } catch (Throwable t) {
+            f.delete();
+            P.log(c, "update download failed: " + t.getClass().getSimpleName());
+            return null;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    /** Same package, newer version, same signing key as the installed app. */
+    static boolean genuine(Context c, File f) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            PackageInfo a = pm.getPackageArchiveInfo(f.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+            PackageInfo me = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+            if (a == null || a.signingInfo == null || me.signingInfo == null) return false;
+            if (!c.getPackageName().equals(a.packageName)) return false;
+            if (a.getLongVersionCode() <= me.getLongVersionCode()) return false;
+            return certs(a.signingInfo.getApkContentsSigners()).equals(certs(me.signingInfo.getApkContentsSigners()));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static Set<String> certs(Signature[] s) {
+        Set<String> out = new HashSet<>();
+        if (s != null) for (Signature x : s) out.add(Arrays.toString(x.toByteArray()));
+        return out;
+    }
+
+    // ---------------------------------------------------------------- install
+
+    /** Hands the APK to Android's installer (it asks you to confirm). Returns a message for the page, or null. */
+    static String install(Context c, File f) {
+        PackageManager pm = c.getPackageManager();
+        if (!pm.canRequestPackageInstalls()) {
+            try {
+                c.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Throwable ignored) {}
+            return "Allow Ambient to install apps, then tap again";
+        }
+        try {
+            PackageInstaller pi = pm.getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sp.setAppPackageName(c.getPackageName());
+            int id = pi.createSession(sp);
+            try (PackageInstaller.Session s = pi.openSession(id)) {
+                try (OutputStream out = s.openWrite("ambient.apk", 0, f.length()); InputStream in = new FileInputStream(f)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    s.fsync(out);
+                }
+                PendingIntent done = PendingIntent.getBroadcast(c, id, new Intent(c, InstallReceiver.class),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+                s.commit(done.getIntentSender());
+            }
+            P.log(c, "update handed to the installer");
+            return null;
+        } catch (Throwable t) {
+            P.log(c, "install failed: " + t.getClass().getSimpleName());
+            return "Install failed";
+        }
+    }
+
+    // ---------------------------------------------------------------- automatic check
+
+    /** off, daily, weekly */
+    static String auto(Context c) { return P.sp(c).getString("updAuto", "weekly"); }
+
+    static void auto(Context c, String mode) {
+        P.sp(c).edit().putString("updAuto", mode).apply();
+        schedule(c, true);
+    }
+
+    /** (Re)schedules the quiet background check. Called when Settings opens and when Ambient's listener starts. */
+    static void schedule(Context c, boolean force) {
+        try {
+            JobScheduler js = c.getSystemService(JobScheduler.class);
+            if (js == null) return;
+            String m = auto(c);
+            if ("off".equals(m)) { js.cancel(JOB_ID); return; }
+            long period = "daily".equals(m) ? 24L * 3600 * 1000 : 7L * 24 * 3600 * 1000;
+            JobInfo cur = js.getPendingJob(JOB_ID);
+            if (!force && cur != null && cur.getIntervalMillis() == period) return;
+            js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(period)
+                    .build());
+        } catch (Throwable t) {
+            P.log(c, "update schedule failed: " + t.getClass().getSimpleName());
+        }
+    }
+}

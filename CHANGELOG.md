@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+- In-app updates: Settings > Updates checks GitHub for a new version, shows what's new, and downloads and installs it inside Ambient (Android asks you to confirm). An update is only installed if it is signed with Ambient's own key.
+- Automatic Check: Off, Daily or Weekly. It checks quietly and only shows the result on the Updates page; no notifications.
+- Privacy: Ambient now has internet access, used only by the updater to reach GitHub. Notification content still never leaves your phone.
+
 ## 1.0.1
 - Stacking works with real apps: notifications that arrive while Ambient is showing now stack (before, they were ignored because the screen was on), and every new one from the same app adds to the count (WhatsApp updates one notification per chat).
 - New stack animation on the icon already showing: it dips and springs back, the badge pops with the new number, and the photo and text crossfade. Nothing is rebuilt, so no older icons show underneath.

@@ -87,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Settings, built from ColorOS 17 components (COUI17). */
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Updater.schedule(this, false)
         setContent { SettingsApp(resumed.intValue) }
     }
 
@@ -105,7 +107,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Guide, Main, Content, Packs, Shape, Advanced, Tuning, Log }
+private enum class Screen { Guide, Main, Content, Packs, Shape, Updates, Advanced, Tuning, Log }
 
 
 private fun test(ctx: Context, contact: Boolean) = Tester.send(ctx, contact)
@@ -192,6 +194,7 @@ private fun SettingsApp(tick: Int) {
                         Screen.Advanced -> AdvancedPage(back, { screen = it }) { P.resetAll(ctx); screen = Screen.Guide }
                         Screen.Log -> LogPage(back)
                         Screen.Tuning -> TuningPage(back)
+                        Screen.Updates -> UpdatesPage(back)
                     }
                 }
             }
@@ -384,9 +387,16 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             }
             item {
                 GroupCard {
+                    val updateReady = remember(tick) { Updater.available(ctx) }
+                    ArrowPreference(
+                        title = "Updates",
+                        statusText = if (updateReady) "Update available" else null,
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { go(Screen.Updates) },
+                    )
                     ArrowPreference(
                         title = "Advanced",
-                        cardListPosition = cardListPositionOf(0, 1),
+                        cardListPosition = cardListPositionOf(1, 2),
                         onClick = { go(Screen.Advanced) },
                     )
                 }
@@ -819,6 +829,106 @@ private fun TuningPage(back: () -> Unit) {
                         cardListPosition = cardListPositionOf(TESTS.size, TESTS.size + 1),
                         onClick = { askReset = true },
                     )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- updates
+
+@Composable
+private fun UpdatesPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val current = remember { Updater.current(ctx) }
+    var gen by remember { mutableIntStateOf(0) }   // re-read the saved check after each check
+    val latest = remember(gen) { Updater.latest(ctx) }
+    val notes = remember(gen) { Updater.notes(ctx) }
+    val checked = remember(gen) { Updater.checked(ctx) }
+    val available = remember(gen) { Updater.available(ctx) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<String?>(null) }
+    var auto by remember { mutableStateOf(Updater.auto(ctx)) }
+
+    fun check() {
+        if (busy) return
+        busy = true; status = "Checking…"
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { Updater.check(ctx) }
+            gen++
+            status = when {
+                r == null -> "Couldn't check"
+                Updater.newer(r, current) -> "Update available"
+                else -> "Up to date"
+            }
+            busy = false
+        }
+    }
+
+    fun install() {
+        if (busy) return
+        busy = true; progress = "Downloading…"
+        scope.launch {
+            val f = withContext(Dispatchers.IO) { Updater.download(ctx) { p -> if (p >= 0) progress = "$p%" } }
+            progress = if (f == null) "Download failed" else (withContext(Dispatchers.IO) { Updater.install(ctx, f) } ?: "Installing…")
+            busy = false
+        }
+    }
+
+    Page(title = "Updates", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    ArrowPreference(title = "Installed", statusText = current, cardListPosition = cardListPositionOf(0, 2))
+                    ArrowPreference(
+                        title = "Latest",
+                        statusText = latest ?: "Not checked yet",
+                        summary = if (checked > 0) "Checked " + android.text.format.DateUtils.getRelativeTimeSpanString(checked) else null,
+                        cardListPosition = cardListPositionOf(1, 2),
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Check Now",
+                        statusText = status,
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { check() },
+                    )
+                    ArrowPreference(
+                        title = if (available) "Download and Install $latest" else "Download and Install",
+                        summary = if (available) "Downloads inside Ambient, checks it is signed with Ambient's key, then Android asks you to confirm." else "No update to install.",
+                        statusText = progress,
+                        enabled = available && !busy,
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = { install() },
+                    )
+                }
+            }
+            if (available && notes.isNotBlank()) {
+                item { SectionHeader("What's new in $latest") }
+                item {
+                    GroupCard {
+                        Text(text = notes.trim(), fontSize = 14.sp, modifier = Modifier.padding(16.dp))
+                    }
+                }
+            }
+            item { SectionHeader("Automatic Check") }
+            item {
+                GroupCard {
+                    val modes = listOf("off" to "Off", "daily" to "Daily", "weekly" to "Weekly")
+                    modes.forEachIndexed { i, (key, name) ->
+                        RadioButtonPreference(
+                            title = name,
+                            summary = if (i == 0) "Only when you tap Check Now" else "Checks quietly in the background; the result shows here. No notifications.",
+                            selected = auto == key,
+                            onClick = { auto = key; Updater.auto(ctx, key) },
+                            cardListPosition = cardListPositionOf(i, modes.size),
+                        )
+                    }
                 }
             }
         }

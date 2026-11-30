@@ -29,7 +29,7 @@ public class NotifService extends NotificationListenerService {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Set<String> seen = new HashSet<>();
 
-    @Override public void onListenerConnected() { instance = this; P.log(this, "listener connected"); }
+    @Override public void onListenerConnected() { instance = this; P.log(this, "listener connected"); Updater.schedule(this, false); }
     @Override public void onListenerDisconnected() { if (instance == this) instance = null; P.log(this, "listener disconnected"); }
     @Override public void onDestroy() { if (instance == this) instance = null; super.onDestroy(); }
 
