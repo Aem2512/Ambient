@@ -210,10 +210,48 @@ final class Updater {
         }
     }
 
+    // ---------------------------------------------------------------- notification
+
+    static boolean canNotify(Context c) {
+        return android.os.Build.VERSION.SDK_INT < 33
+                || c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** After an automatic check: one notification per new version, opening the Updates page. */
+    static void notifyIfNew(Context c) {
+        String v = latest(c);
+        if (!available(c) || v == null || v.equals(P.sp(c).getString("updNotified", null)) || !canNotify(c)) return;
+        try {
+            android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+            nm.createNotificationChannel(new android.app.NotificationChannel("updates", "Updates",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT));
+            PendingIntent open = PendingIntent.getActivity(c, 1,
+                    new Intent(c, MainActivity.class).putExtra("page", "updates").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            android.app.Notification n = new android.app.Notification.Builder(c, "updates")
+                    .setSmallIcon(R.drawable.ic_fg)
+                    .setContentTitle("Ambient " + v + " is available")
+                    .setContentText("Tap to see what's new and install it.")
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build();
+            nm.notify(7, n);
+            P.sp(c).edit().putString("updNotified", v).apply();
+        } catch (Throwable t) {
+            P.log(c, "update notification failed: " + t.getClass().getSimpleName());
+        }
+    }
+
     // ---------------------------------------------------------------- automatic check
 
     /** off, daily, weekly */
-    static String auto(Context c) { return P.sp(c).getString("updAuto", "weekly"); }
+    /** off, or the number of days between checks: 1, 2, 5, 7 (default 2) */
+    static String auto(Context c) {
+        String m = P.sp(c).getString("updAuto", "2");
+        if ("daily".equals(m)) return "1";     // values from 1.1.0
+        if ("weekly".equals(m)) return "7";
+        return m;
+    }
 
     static void auto(Context c, String mode) {
         P.sp(c).edit().putString("updAuto", mode).apply();
@@ -227,7 +265,9 @@ final class Updater {
             if (js == null) return;
             String m = auto(c);
             if ("off".equals(m)) { js.cancel(JOB_ID); return; }
-            long period = "daily".equals(m) ? 24L * 3600 * 1000 : 7L * 24 * 3600 * 1000;
+            int days;
+            try { days = Math.max(1, Integer.parseInt(m)); } catch (NumberFormatException e) { days = 2; }
+            long period = days * 24L * 3600 * 1000;
             JobInfo cur = js.getPendingJob(JOB_ID);
             if (!force && cur != null && cur.getIntervalMillis() == period) return;
             js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, UpdateJob.class))

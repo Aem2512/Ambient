@@ -98,7 +98,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         Updater.schedule(this, false)
-        setContent { SettingsApp(resumed.intValue) }
+        val start = intent?.getStringExtra("page")
+        setContent { SettingsApp(resumed.intValue, start) }
     }
 
     override fun onResume() {
@@ -155,9 +156,11 @@ private fun Confirm(title: String, text: String, action: String, onConfirm: () -
 }
 
 @Composable
-private fun SettingsApp(tick: Int) {
+private fun SettingsApp(tick: Int, start: String? = null) {
     val ctx = LocalContext.current
-    var screen by rememberSaveable { mutableStateOf(if (P.on(ctx, P.GUIDE_DONE)) Screen.Main else Screen.Guide) }
+    var screen by rememberSaveable {
+        mutableStateOf(if (start == "updates") Screen.Updates else if (P.on(ctx, P.GUIDE_DONE)) Screen.Main else Screen.Guide)
+    }
     val back = {
         if (screen == Screen.Guide) P.set(ctx, P.GUIDE_DONE, true)
         screen = if (screen == Screen.Log || screen == Screen.Tuning) Screen.Advanced else Screen.Main
@@ -194,7 +197,7 @@ private fun SettingsApp(tick: Int) {
                         Screen.Advanced -> AdvancedPage(back, { screen = it }) { P.resetAll(ctx); screen = Screen.Guide }
                         Screen.Log -> LogPage(back)
                         Screen.Tuning -> TuningPage(back)
-                        Screen.Updates -> UpdatesPage(back)
+                        Screen.Updates -> UpdatesPage(back, tick)
                     }
                 }
             }
@@ -838,7 +841,7 @@ private fun TuningPage(back: () -> Unit) {
 // ---------------------------------------------------------------- updates
 
 @Composable
-private fun UpdatesPage(back: () -> Unit) {
+private fun UpdatesPage(back: () -> Unit, tick: Int) {
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val current = remember { Updater.current(ctx) }
@@ -851,6 +854,7 @@ private fun UpdatesPage(back: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf<String?>(null) }
     var auto by remember { mutableStateOf(Updater.auto(ctx)) }
+    var notifyAsked by remember { mutableIntStateOf(0) }
 
     fun check() {
         if (busy) return
@@ -919,11 +923,26 @@ private fun UpdatesPage(back: () -> Unit) {
             item { SectionHeader("Automatic Check") }
             item {
                 GroupCard {
-                    val modes = listOf("off" to "Off", "daily" to "Daily", "weekly" to "Weekly")
+                    val canNotify = remember(gen, notifyAsked, tick) { Updater.canNotify(ctx) }
+                    ArrowPreference(
+                        title = "Update Notifications",
+                        summary = "One notification when an automatic check finds a new version.",
+                        statusText = if (canNotify) "On" else "Allow",
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = if (canNotify) null else ({
+                            (ctx as? ComponentActivity)?.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
+                            notifyAsked++
+                        }),
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    val modes = listOf("off" to "Off", "1" to "Every Day", "2" to "Every 2 Days", "5" to "Every 5 Days", "7" to "Every Week")
                     modes.forEachIndexed { i, (key, name) ->
                         RadioButtonPreference(
                             title = name,
-                            summary = if (i == 0) "Only when you tap Check Now" else "Checks quietly in the background; the result shows here. No notifications.",
+                            summary = if (i == 0) "Only when you tap Check Now" else null,
                             selected = auto == key,
                             onClick = { auto = key; Updater.auto(ctx, key) },
                             cardListPosition = cardListPositionOf(i, modes.size),

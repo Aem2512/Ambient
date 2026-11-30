@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+- Update notifications: when an automatic check finds a new version you get one notification; tapping it opens the Updates page.
+- Automatic Check: every day, 2 days (new default), 5 days or a week, or off.
+
 ## 1.1.1
 - The icon (or photo) now sits at one fixed spot in every state, so stacked notifications line up exactly; the text hangs below it.
 - Messages are at most 2 lines and end with "…" (titles too).

@@ -9,6 +9,7 @@ public class UpdateJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
             Updater.check(getApplicationContext());
+            Updater.notifyIfNew(getApplicationContext());
             jobFinished(params, false);
         }).start();
         return true;
