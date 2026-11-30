@@ -395,6 +395,29 @@ private fun PermissionWarning(missing: String, onFix: () -> Unit, onDismiss: () 
     }
 }
 
+// ---------------------------------------------------------------- unlock choice
+
+/** Face and Fingerprint, or Fingerprint Only (ColorOS face unlock is not visible to apps, so the user picks). */
+@Composable
+private fun UnlockChoice() {
+    val ctx = LocalContext.current
+    var mode by remember { mutableStateOf(Biometrics.mode(ctx)) }
+    RadioButtonPreference(
+        title = "Face and Fingerprint",
+        summary = "Raising the phone or tapping Ambient starts the face scan. Touching the fingerprint area scans your finger instead.",
+        selected = mode == Biometrics.FACE,
+        onClick = { mode = Biometrics.FACE; Biometrics.mode(ctx, mode) },
+        cardListPosition = cardListPositionOf(0, 2),
+    )
+    RadioButtonPreference(
+        title = "Fingerprint Only",
+        summary = "Tapping or raising just shows the lock screen; nothing asks for your face.",
+        selected = mode == Biometrics.FINGER,
+        onClick = { mode = Biometrics.FINGER; Biometrics.mode(ctx, mode) },
+        cardListPosition = cardListPositionOf(1, 2),
+    )
+}
+
 // ---------------------------------------------------------------- setup guide
 
 private fun openPhoneManager(ctx: Context) {
@@ -476,7 +499,9 @@ private fun GuidePage(tick: Int, done: () -> Unit) {
                     )
                 }
             }
-            item { SectionHeader("3  Try it") }
+            item { SectionHeader("3  How you unlock") }
+            item { GroupCard { UnlockChoice() } }
+            item { SectionHeader("4  Try it") }
             item {
                 GroupCard {
                     ArrowPreference(
@@ -777,17 +802,13 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
         PageList {
             item {
                 GroupCard {
-                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 4))
+                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 3))
                     PrefSwitch(
-                        "Face Unlock on Tap or Raise", P.UNLOCK, cardListPositionOf(1, 4),
-                        summary = "Tapping Ambient or raising the phone asks ColorOS to unlock, which starts the face scan. If your face is not recognised, the PIN pad appears.",
-                    )
-                    PrefSwitch(
-                        "Classic Mode", P.CLASSIC, cardListPositionOf(2, 4),
+                        "Classic Mode", P.CLASSIC, cardListPositionOf(1, 3),
                         summary = "A full-screen window instead of a layer over the lock screen. Face and fingerprint unlock then wait until it is dismissed.",
                     )
                     PrefSwitch(
-                        "Debug Logging", P.DEBUG, cardListPositionOf(3, 4),
+                        "Debug Logging", P.DEBUG, cardListPositionOf(2, 3),
                         summary = "Only app names and events, never what a notification says. Erased when turned off.",
                     ) { on -> if (!on) P.clearLog(ctx) }
                 }
@@ -802,6 +823,8 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
                     )
                 }
             }
+            item { SectionHeader("Unlock") }
+            item { GroupCard { UnlockChoice() } }
             item {
                 GroupCard {
                     ArrowPreference(

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.5
+- Touching the fingerprint area no longer starts the face scan: the finger scan goes through. (Ambient uses the system's sensor position when it publishes one, otherwise the usual lower-middle spot.)
+- New Unlock choice (setup guide and Advanced): Face and Fingerprint, or Fingerprint Only. Defaults to Fingerprint Only when a fingerprint is enrolled, since ColorOS face unlock is not visible to apps.
+- Debug log notes where a tap landed, to fine-tune the fingerprint area.
+
 ## 0.9.4
 - Fine Tuning shows which blur sliders are in use: with Noctis as the wallpaper the Behind Noctis ones apply, not Blurred Background.
 - Debug log: the "shown" line now records the blur and darkness actually used.

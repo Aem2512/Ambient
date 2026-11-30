@@ -258,7 +258,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         content.addView(label, lp(-6));
 
         root.setOnTouchListener((v, e) -> {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) userDismiss();
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) userDismiss(e.getRawX(), e.getRawY());
             return true;
         });
         this.root = root;
@@ -554,8 +554,15 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
     }
 
     /** Tap or raise: show the lock screen and (if on) ask ColorOS to unlock, which starts the face scan. */
-    private void userDismiss() {
-        if (!leaving && P.on(this, P.UNLOCK)) {
+    private void userDismiss(float x, float y) {
+        boolean finger = false;
+        if (!Float.isNaN(x)) {
+            finger = Biometrics.onSensor(x, y, root.getWidth(), root.getHeight());
+            P.log(this, "touch at " + Math.round(100 * x / Math.max(1, root.getWidth())) + "%, "
+                    + Math.round(100 * y / Math.max(1, root.getHeight())) + "%" + (finger ? " (fingerprint area)" : ""));
+        }
+        // the fingerprint area never asks for the face scan, so the finger scan goes through
+        if (!leaving && !finger && Biometrics.FACE.equals(Biometrics.mode(this))) {
             try {
                 startActivity(new Intent(this, UnlockActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS));
@@ -686,7 +693,7 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         double deg = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, dot / n))));
         if (deg > 32 && !leaving) {
             P.log(this, "raised (" + Math.round(deg) + " deg), dismiss");
-            userDismiss();
+            userDismiss(Float.NaN, Float.NaN);
         }
     }
 
