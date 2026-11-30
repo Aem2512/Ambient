@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.2
+- Nearby Devices is optional: the Setup card on the main page only shows when a permission Ambient needs (Notification Access, Accessibility, Battery) is off.
+
 ## 1.3.1
 - Rows that only show something (Installed, Latest...) or can't be used right now no longer have an arrow.
 - Icons on the Advanced and Updates pages.

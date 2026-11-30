@@ -280,7 +280,6 @@ private fun PrefSwitch(title: String, key: String, pos: CardListPosition, summar
 // ---------------------------------------------------------------- main
 
 private class Perms(val listener: Boolean, val a11y: Boolean, val overlay: Boolean, val battery: Boolean, val bt: Boolean) {
-    val all: Boolean get() = listener && a11y && overlay && battery && bt
 }
 
 private fun readPerms(ctx: Context): Perms {
@@ -340,7 +339,8 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     )
                 }
             }
-            if (!perms.all) {
+            // only when a core permission is off (the same ones as the red notice); Nearby Devices is optional
+            if (missing.isNotEmpty()) {
                 item { SectionHeader("Setup") }
                 item {
                     GroupCard {
@@ -349,9 +349,6 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                             Triple("Accessibility (wake & sleep)", perms.a11y) { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                             Triple("Display Over Other Apps", perms.overlay) { open(ctx, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri)) },
                             Triple("Battery: Unrestricted", perms.battery) { open(ctx, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri)) },
-                            Triple("Nearby Devices (watch check)", perms.bt) {
-                                (ctx as? ComponentActivity)?.requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
-                            },
                         )
                         val n = rows.size + 1
                         rows.forEachIndexed { i, (title, ok, fix) ->
