@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+- Timeout now moves in half-second steps (2, 2.5, 3 ... 10 s).
+- Smaller gap between the icon and the text under it.
+
 ## 0.5.0
 - Works with Noctis: with Blurred Background on and Noctis as your live wallpaper, the moment a notification wakes the screen one slow, bright ring spreads out from the app icon. Needs Noctis 1.2.8. Other wallpapers simply ignore it.
 

@@ -303,6 +303,10 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams bl = (FrameLayout.LayoutParams) badge.getLayoutParams();
         int mainSize = showPhoto ? sx(136) : sx(112);
         ml.width = ml.height = mainSize;
+        // the frame hugs the icon: a small, even gap to the text below (room for the badges)
+        LinearLayout.LayoutParams fl = (LinearLayout.LayoutParams) imgFrame.getLayoutParams();
+        fl.height = mainSize + sx(showPhoto ? 20 : 16);
+        imgFrame.setLayoutParams(fl);
         main.setLayoutParams(ml);
         main.setImageBitmap(showPhoto ? it.photo : it.icon);
         main.setElevation(0);
@@ -463,7 +467,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     private void armTimeout() {
         h.removeCallbacks(timeoutRun);
-        h.postDelayed(timeoutRun, IN_MS + P.timeout(this) * 1000L);
+        h.postDelayed(timeoutRun, IN_MS + (long) P.timeout(this));
     }
 
     /** toSleep: fade the content and turn the screen off; otherwise dissolve into the lock screen. */

@@ -244,12 +244,15 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         onClick = { go(Screen.Content) },
                     )
                     SliderPreference(
-                        value = timeout.toFloat(),
-                        onValueChange = { timeout = it.roundToInt(); P.timeout(ctx, timeout) },
+                        value = timeout / 1000f,
+                        onValueChange = {
+                            timeout = (it * 1000f / P.TIMEOUT_STEP).roundToInt() * P.TIMEOUT_STEP
+                            P.timeout(ctx, timeout)
+                        },
                         title = "Timeout",
-                        valueText = "$timeout s",
-                        valueRange = P.TIMEOUT_MIN.toFloat()..P.TIMEOUT_MAX.toFloat(),
-                        steps = P.TIMEOUT_MAX - P.TIMEOUT_MIN - 1,
+                        valueText = if (timeout % 1000 == 0) "${timeout / 1000} s" else "${timeout / 1000}.5 s",
+                        valueRange = P.TIMEOUT_MIN / 1000f..P.TIMEOUT_MAX / 1000f,
+                        steps = (P.TIMEOUT_MAX - P.TIMEOUT_MIN) / P.TIMEOUT_STEP - 1,
                         cardListPosition = cardListPositionOf(4, n),
                     )
                     SliderPreference(

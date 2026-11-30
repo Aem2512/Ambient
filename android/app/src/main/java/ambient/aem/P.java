@@ -29,7 +29,7 @@ final class P {
     static final String ICON_SIZE = "iconSize";
     static final String TEXT_SIZE = "textSize";
 
-    static final int TIMEOUT_MIN = 2, TIMEOUT_MAX = 10;
+    static final int TIMEOUT_MIN = 2000, TIMEOUT_MAX = 10000, TIMEOUT_STEP = 500;   // ms
     static final int ICON_MIN = 70, ICON_MAX = 160, TEXT_MIN = 70, TEXT_MAX = 140;
 
     private P() {}
@@ -47,8 +47,9 @@ final class P {
 
     static boolean on(Context c, String key) { return sp(c).getBoolean(key, def(key)); }
     static void set(Context c, String key, boolean v) { sp(c).edit().putBoolean(key, v).apply(); }
-    static int timeout(Context c) { return sp(c).getInt(TIMEOUT, 5); }
-    static void timeout(Context c, int s) { sp(c).edit().putInt(TIMEOUT, s).apply(); }
+    /** Timeout in ms (half-second steps; older versions stored whole seconds under "timeout"). */
+    static int timeout(Context c) { return sp(c).getInt("timeoutMs", sp(c).getInt(TIMEOUT, 5) * 1000); }
+    static void timeout(Context c, int ms) { sp(c).edit().putInt("timeoutMs", ms).apply(); }
     static int iconSize(Context c) { return sp(c).getInt(ICON_SIZE, 100); }
     static void iconSize(Context c, int pct) { sp(c).edit().putInt(ICON_SIZE, pct).apply(); }
     static int textSize(Context c) { return sp(c).getInt(TEXT_SIZE, 100); }
