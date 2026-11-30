@@ -1,0 +1,483 @@
+package ambient.aem
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
+import io.github.suqi8.coui.kmp.basic.CardListPosition
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.cardListPositionOf
+import io.github.suqi8.coui.kmp.blur.LocalBlurEnabled
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import io.github.suqi8.coui.kmp.preference.SliderPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.tianli0.coui17.patterns.COUI17Theme
+import io.github.tianli0.coui17.patterns.GroupCard
+import io.github.tianli0.coui17.patterns.LazyGroupRow
+import io.github.tianli0.coui17.patterns.Page
+import io.github.tianli0.coui17.patterns.PageDefaults
+import io.github.tianli0.coui17.patterns.SectionHeader
+import io.github.tianli0.coui17.patterns.TextInput
+import io.github.tianli0.coui17.patterns.pageContainerColor
+import io.github.tianli0.coui17.patterns.pageFlingBehavior
+import io.github.tianli0.coui17.patterns.pageListPadding
+import io.github.tianli0.coui17.patterns.pageScroll
+import io.github.tianli0.coui17.patterns.rememberPageListState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+/** Settings, built from ColorOS 17 components (COUI17). */
+class MainActivity : ComponentActivity() {
+    private val resumed = mutableIntStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent { SettingsApp(resumed.intValue) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed.intValue++
+    }
+}
+
+private enum class Screen { Main, Content, Packs, Advanced, Log }
+
+@Composable
+private fun SettingsApp(tick: Int) {
+    var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+    val back = { screen = if (screen == Screen.Log) Screen.Advanced else Screen.Main }
+    COUI17Theme(platformMaterials = true) {
+        BackHandler(enabled = screen != Screen.Main) { back() }
+        Box(Modifier.fillMaxSize().background(pageContainerColor())) {
+            CompositionLocalProvider(LocalBlurEnabled provides true) {
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = {
+                        val push = targetState.ordinal > initialState.ordinal
+                        val o = spring<IntOffset>(dampingRatio = 1f, stiffness = 380f)
+                        (slideInHorizontally(o) { if (push) it / 4 else -it / 4 } + fadeIn()) togetherWith
+                            (slideOutHorizontally(o) { if (push) -it / 4 else it / 4 } + fadeOut())
+                    },
+                    label = "page",
+                ) { s ->
+                    when (s) {
+                        Screen.Main -> MainPage(tick) { screen = it }
+                        Screen.Content -> ContentPage(back)
+                        Screen.Packs -> PacksPage(back)
+                        Screen.Advanced -> AdvancedPage(back) { screen = it }
+                        Screen.Log -> LogPage(back)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageList(content: LazyListScope.() -> Unit) {
+    LazyColumn(
+        state = rememberPageListState(),
+        modifier = Modifier.fillMaxWidth().pageScroll(),
+        contentPadding = pageListPadding(),
+        flingBehavior = pageFlingBehavior(),
+        content = content,
+    )
+}
+
+/** A switch bound to a saved setting. */
+@Composable
+private fun PrefSwitch(title: String, key: String, pos: CardListPosition, summary: String? = null) {
+    val ctx = LocalContext.current
+    var v by remember(key) { mutableStateOf(P.on(ctx, key)) }
+    SwitchPreference(
+        checked = v,
+        onCheckedChange = { v = it; P.set(ctx, key, it) },
+        title = title,
+        summary = summary,
+        cardListPosition = pos,
+    )
+}
+
+// ---------------------------------------------------------------- main
+
+private class Perms(val listener: Boolean, val a11y: Boolean, val overlay: Boolean, val battery: Boolean, val bt: Boolean) {
+    val all: Boolean get() = listener && a11y && overlay && battery && bt
+}
+
+private fun readPerms(ctx: Context): Perms {
+    val enabled = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+    val me = ComponentName(ctx, SleepService::class.java)
+    val a11y = enabled.split(':').any { it.equals(me.flattenToString(), true) || it.equals(me.flattenToShortString(), true) }
+    return Perms(
+        listener = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName),
+        a11y = a11y,
+        overlay = Settings.canDrawOverlays(ctx),
+        battery = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName),
+        bt = ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED,
+    )
+}
+
+private fun open(ctx: Context, i: Intent) {
+    try {
+        ctx.startActivity(i)
+    } catch (e: Exception) {
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+        } catch (_: Exception) {}
+    }
+}
+
+@Composable
+private fun MainPage(tick: Int, go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val perms = remember(tick) { readPerms(ctx) }
+    val pkgUri = Uri.parse("package:" + ctx.packageName)
+    val packName = remember(tick) {
+        val p = P.iconPack(ctx)
+        if (p.isEmpty()) "None" else Icons.listPacks(ctx)[p] ?: "None"
+    }
+    val contentStatus = remember(tick) {
+        when {
+            !P.on(ctx, P.CONTENT) -> "Off"
+            P.on(ctx, P.CONTENT_ALL) -> "All Apps"
+            else -> "${P.contentOff(ctx).size} Hidden"
+        }
+    }
+    var timeout by remember { mutableIntStateOf(P.timeout(ctx)) }
+    var size by remember { mutableIntStateOf(P.size(ctx)) }
+
+    Page(title = "Ambient", immersive = true) {
+        PageList {
+            if (!perms.all) {
+                item { SectionHeader("Setup") }
+                item {
+                    GroupCard {
+                        val rows: List<Triple<String, Boolean, () -> Unit>> = listOf(
+                            Triple("Notification Access", perms.listener) { open(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                            Triple("Accessibility (wake & sleep)", perms.a11y) { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            Triple("Display Over Other Apps", perms.overlay) { open(ctx, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri)) },
+                            Triple("Battery: Unrestricted", perms.battery) { open(ctx, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri)) },
+                            Triple("Nearby Devices (watch check)", perms.bt) {
+                                (ctx as? ComponentActivity)?.requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 1)
+                            },
+                        )
+                        val n = rows.size + 1
+                        rows.forEachIndexed { i, (title, ok, fix) ->
+                            ArrowPreference(
+                                title = title,
+                                statusText = if (ok) "On" else "Set up",
+                                cardListPosition = cardListPositionOf(i, n),
+                                onClick = if (ok) null else fix,
+                            )
+                        }
+                        ArrowPreference(
+                            title = "App Info",
+                            summary = "Switch greyed out? Tap ⋮ and Allow restricted settings. Also turn off the system's own wake screen for notifications.",
+                            cardListPosition = cardListPositionOf(n - 1, n),
+                            onClick = { open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)) },
+                        )
+                    }
+                }
+            }
+            item {
+                GroupCard {
+                    val n = 10
+                    PrefSwitch("Enabled", P.ENABLED, cardListPositionOf(0, n))
+                    PrefSwitch("Contact Photos", P.PHOTOS, cardListPositionOf(1, n))
+                    PrefSwitch("Blurred Background", P.BLUR, cardListPositionOf(2, n))
+                    ArrowPreference(
+                        title = "Show Content",
+                        statusText = contentStatus,
+                        cardListPosition = cardListPositionOf(3, n),
+                        onClick = { go(Screen.Content) },
+                    )
+                    SliderPreference(
+                        value = timeout.toFloat(),
+                        onValueChange = { timeout = it.roundToInt(); P.timeout(ctx, timeout) },
+                        title = "Timeout",
+                        valueText = "$timeout s",
+                        valueRange = P.TIMEOUT_MIN.toFloat()..P.TIMEOUT_MAX.toFloat(),
+                        steps = P.TIMEOUT_MAX - P.TIMEOUT_MIN - 1,
+                        cardListPosition = cardListPositionOf(4, n),
+                    )
+                    SliderPreference(
+                        value = size.toFloat(),
+                        onValueChange = { size = (it / 5f).roundToInt() * 5; P.size(ctx, size) },
+                        title = "Size",
+                        valueText = "$size%",
+                        valueRange = P.SIZE_MIN.toFloat()..P.SIZE_MAX.toFloat(),
+                        steps = (P.SIZE_MAX - P.SIZE_MIN) / 5 - 1,
+                        cardListPosition = cardListPositionOf(5, n),
+                    )
+                    PrefSwitch("Dismiss on Raise", P.RAISE, cardListPositionOf(6, n))
+                    PrefSwitch("Return to Sleep", P.SLEEP, cardListPositionOf(7, n))
+                    PrefSwitch("Show with Smartwatch Connected", P.WATCH, cardListPositionOf(8, n))
+                    ArrowPreference(
+                        title = "Icon Pack",
+                        statusText = packName,
+                        cardListPosition = cardListPositionOf(9, n),
+                        onClick = { go(Screen.Packs) },
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Send Test Notification",
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = { Tester.send(ctx) },
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Advanced",
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = { go(Screen.Advanced) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- show content
+
+private class AppEntry(val pkg: String, val name: String)
+
+private fun loadApps(ctx: Context): List<AppEntry> {
+    val pm = ctx.packageManager
+    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return pm.queryIntentActivities(launcher, 0)
+        .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        .filter { it.first != ctx.packageName }
+        .distinctBy { it.first }
+        .map { AppEntry(it.first, it.second) }
+        .sortedBy { it.name.lowercase() }
+}
+
+@Composable
+private fun AppIcon(pkg: String) {
+    val ctx = LocalContext.current
+    val px = with(LocalDensity.current) { 32.dp.roundToPx() }
+    val bmp by produceState<Bitmap?>(null, pkg) {
+        value = withContext(Dispatchers.IO) { Icons.appIcon(ctx, pkg, px) }
+    }
+    Box(Modifier.size(32.dp)) {
+        bmp?.let { Image(bitmap = it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize()) }
+    }
+}
+
+@Composable
+private fun ContentPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var show by remember { mutableStateOf(P.on(ctx, P.CONTENT)) }
+    var all by remember { mutableStateOf(P.on(ctx, P.CONTENT_ALL)) }
+    var off by remember { mutableStateOf(P.contentOff(ctx).toSet()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val apps by produceState<List<AppEntry>>(emptyList()) {
+        value = withContext(Dispatchers.IO) { loadApps(ctx) }
+    }
+
+    Page(title = "Show Content", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    SwitchPreference(
+                        checked = show,
+                        onCheckedChange = { show = it; P.set(ctx, P.CONTENT, it) },
+                        title = "Show Content",
+                        summary = "Message text under the title",
+                        cardListPosition = cardListPositionOf(0, 1),
+                    )
+                }
+            }
+            if (show) {
+                item {
+                    GroupCard {
+                        SwitchPreference(
+                            checked = all,
+                            onCheckedChange = { all = it; P.set(ctx, P.CONTENT_ALL, it) },
+                            title = "All Apps",
+                            summary = if (all) "Turn off to choose apps" else "Only the apps turned on below",
+                            cardListPosition = cardListPositionOf(0, 1),
+                        )
+                    }
+                }
+            }
+            if (show && !all) {
+                item {
+                    TextInput(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = "Search",
+                        showClearButton = true,
+                        modifier = Modifier
+                            .padding(horizontal = PageDefaults.CardGutter)
+                            .padding(bottom = PageDefaults.GroupSpacing),
+                    )
+                }
+                val q = query.trim()
+                val list = if (q.isEmpty()) apps else apps.filter { it.name.contains(q, ignoreCase = true) }
+                itemsIndexed(list, key = { _, a -> a.pkg }) { i, a ->
+                    val pos = cardListPositionOf(i, list.size)
+                    LazyGroupRow(position = pos) {
+                        SwitchPreference(
+                            checked = a.pkg !in off,
+                            onCheckedChange = { on ->
+                                P.contentFor(ctx, a.pkg, on)
+                                off = P.contentOff(ctx).toSet()
+                            },
+                            title = a.name,
+                            startAction = { AppIcon(a.pkg) },
+                            cardListPosition = pos,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- icon packs
+
+@Composable
+private fun PacksPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var cur by remember { mutableStateOf(P.iconPack(ctx)) }
+    val packs by produceState<List<Pair<String, String>>>(emptyList()) {
+        value = withContext(Dispatchers.IO) { Icons.listPacks(ctx).map { it.key to it.value } }
+    }
+    val rows = listOf("" to "None") + packs
+    Page(title = "Icon Pack", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    rows.forEachIndexed { i, (pkg, name) ->
+                        val icon: (@Composable () -> Unit)? = if (pkg.isEmpty()) null else { { AppIcon(pkg) } }
+                        RadioButtonPreference(
+                            title = name,
+                            selected = pkg == cur,
+                            onClick = { cur = pkg; P.iconPack(ctx, pkg) },
+                            startAction = icon,
+                            cardListPosition = cardListPositionOf(i, rows.size),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- advanced
+
+@Composable
+private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    var cleared by remember { mutableStateOf(false) }
+    Page(title = "Advanced", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 2))
+                    PrefSwitch("Debug Logging", P.DEBUG, cardListPositionOf(1, 2))
+                }
+            }
+            item { SectionHeader("Log") }
+            item {
+                GroupCard {
+                    ArrowPreference(title = "Show Log", cardListPosition = cardListPositionOf(0, 3), onClick = { go(Screen.Log) })
+                    ArrowPreference(
+                        title = "Copy Log",
+                        statusText = if (copied) "Copied" else null,
+                        cardListPosition = cardListPositionOf(1, 3),
+                        onClick = {
+                            val cm = ctx.getSystemService(ClipboardManager::class.java)
+                            cm.setPrimaryClip(ClipData.newPlainText("Ambient log", P.readLog(ctx)))
+                            copied = true
+                        },
+                    )
+                    ArrowPreference(
+                        title = "Clear Log",
+                        statusText = if (cleared) "Cleared" else null,
+                        cardListPosition = cardListPositionOf(2, 3),
+                        onClick = { P.clearLog(ctx); cleared = true },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val log = remember { P.readLog(ctx) }
+    Page(title = "Log", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    Text(
+                        text = log.ifEmpty { "Empty. Turn on Debug Logging, then wait for a notification." },
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}

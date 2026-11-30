@@ -5,44 +5,94 @@ on:
   push:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  # ColorOS 17 component library (community, Apache-2.0), pinned to a commit whose CI passed.
+  COUI17_SHA: b23fc267a5ebe3a9f8cc2f7daba450b88683b925
 
 jobs:
+  # Job 1 runs third-party build code (COUI17's Gradle scripts). It has NO access to the signing
+  # key or a write token, and produces an unsigned APK.
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Checkout COUI17
+        uses: actions/checkout@v4
+        with:
+          repository: TIANLI0/COUI17
+          ref: ${{ env.COUI17_SHA }}
+          path: coui17
+          persist-credentials: false
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.2 build-tools;37.0.0 platform-tools"
 
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
 
-      - name: Build signed APK
+      - name: Build unsigned APK
+        run: |
+          set -e
+          # The app is built as a module of the COUI17 build, so it uses the same toolchain.
+          cp -r android/app coui17/ambient
+          echo 'include(":ambient")' >> coui17/settings.gradle.kts
+          cd coui17
+          ./gradlew --no-daemon :ambient:assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: coui17/ambient/build/outputs/apk/release/ambient-release-unsigned.apk
+          retention-days: 1
+
+  # Job 2 holds the key. It runs only GitHub's and the Android SDK's own tools, never COUI17 code.
+  sign-and-publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;37.0.0"
+
+      - name: Sign
         env:
           KS_B64: ${{ secrets.AMBIENT_KEYSTORE_B64 }}
           AMB_KS_PASS: ${{ secrets.AMBIENT_KEYSTORE_PASS }}
         run: |
           set -e
           if [ -z "$KS_B64" ] || [ -z "$AMB_KS_PASS" ]; then echo "Signing secrets are missing"; exit 1; fi
-          export AMB_KS="$RUNNER_TEMP/ambient.p12"
-          echo "$KS_B64" | tr -d '[:space:]' | base64 -d > "$AMB_KS"
-          cd android
-          gradle assembleRelease --no-daemon
-          rm -f "$AMB_KS"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          KS="$RUNNER_TEMP/ambient.p12"
+          echo "$KS_B64" | tr -d '[:space:]' | base64 -d > "$KS"
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          "$BT/zipalign" -p -f 4 ambient-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias ambient --ks-pass env:AMB_KS_PASS --out signed.apk aligned.apk
+          rm -f "$KS"
+          "$BT/apksigner" verify --print-certs signed.apk
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          V=$(grep -m1 "versionName" android/app/build.gradle | sed "s/.*'\(.*\)'.*/\1/")
-          cp android/app/build/outputs/apk/release/app-release.apk "Ambient-$V.apk"
+          V=$(grep -m1 'versionName' android/app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          cp signed.apk "Ambient-$V.apk"
           # release notes: this version's section of CHANGELOG.md (falls back to the commit title)
           awk -v v="$V" '$0 == "## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md | sed '/^$/d' > notes.md
           [ -s notes.md ] || git log -1 --pretty=%s > notes.md
