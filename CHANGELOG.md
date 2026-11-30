@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.2
+- Icon Shape: icons no longer get a white background. Ambient now reads each app's real layered icon (the system's copy can come pre-cut to its own shape with transparent corners). Icons that are already shaped are enlarged to fill the chosen shape; only loose logos without any tile get a white plate.
+
 ## 0.7.1
 - Blurred Background now matches ShortLook, measured from a ShortLook screenshot over a pure white wallpaper: the blur is darkened by 88% (white shows as grey 31/255), and the edge vignette halves the brightness at the edges, easing back over 12.5% of the screen width, with darker corners where the edges meet.
 

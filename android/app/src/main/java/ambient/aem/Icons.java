@@ -118,13 +118,16 @@ final class Icons {
 
     /** App icon as a bitmap of the given size: from the icon pack, or rounded-square. */
     static Bitmap appIcon(Context c, String pkg, int size) {
+        String shape = P.iconShape(c);
         Drawable d = fromPack(c, pkg);
         boolean packed = d != null;
+        // For a shape of our own, read the app's real (layered) icon: the system's copy may be
+        // pre-cut to the OS's icon shape, with transparent corners.
+        if (d == null && !"original".equals(shape)) d = rawIcon(c, pkg);
         if (d == null) {
             try { d = c.getPackageManager().getApplicationIcon(pkg); }
             catch (Exception e) { d = c.getPackageManager().getDefaultActivityIcon(); }
         }
-        String shape = P.iconShape(c);
         Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
         if ("original".equals(shape)) {   // as the app (or icon pack) draws it, system mask for adaptive icons
@@ -144,8 +147,14 @@ final class Icons {
             Bitmap raw = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             d.setBounds(0, 0, size, size);
             d.draw(new Canvas(raw));
-            if (coverage(raw) >= 0.9f) {
+            float cov = coverage(raw);
+            if (cov >= 0.9f) {
                 ac.drawBitmap(raw, 0, 0, null);   // already fills its square: just cut it
+            } else if (cov >= 0.55f && opaqueCentre(raw)) {
+                // already cut to some shape (rounded square, circle): enlarge it to fill the new one
+                float k = cov < 0.82f ? 1.25f : 1.12f, off = size * (k - 1) / 2f;
+                RectF r = new RectF(-off, -off, size + off, size + off);
+                ac.drawBitmap(raw, null, r, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
             } else {
                 // its own shape or transparent edges: put it on a white plate, like modern launchers do
                 ac.drawColor(Color.WHITE);
@@ -158,6 +167,35 @@ final class Icons {
         p.setShader(new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
         cv.drawPath(shapePath(shape, size), p);
         return b;
+    }
+
+    /** The app's own launcher icon straight from its resources (layered, not pre-shaped by the OS). */
+    private static Drawable rawIcon(Context c, String pkg) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            int id = 0;
+            Intent li = pm.getLaunchIntentForPackage(pkg);
+            if (li != null) {
+                ResolveInfo ri = pm.resolveActivity(li, 0);
+                if (ri != null && ri.activityInfo != null) id = ri.activityInfo.getIconResource();
+            }
+            if (id == 0) id = ai.icon;
+            if (id == 0) return null;
+            Resources r = pm.getResourcesForApplication(ai);
+            return r.getDrawableForDensity(id, c.getResources().getDisplayMetrics().densityDpi, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Is the middle of the icon solid (a shaped tile, not a loose logo)? */
+    private static boolean opaqueCentre(Bitmap raw) {
+        int w = raw.getWidth(), h = raw.getHeight(), hit = 0;
+        for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++) {
+            if (Color.alpha(raw.getPixel(w * (3 + i) / 11, h * (3 + j) / 11)) > 200) hit++;
+        }
+        return hit >= 23;
     }
 
     /** Share of the square the icon covers with (nearly) opaque pixels. */
