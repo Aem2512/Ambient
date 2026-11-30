@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+- Blurred Background fixed: the wallpaper is now drawn behind the ambient screen and blurred by the system. If the system's blur is off (battery saver, reduced effects), a soft glow in your wallpaper's own colours is used instead.
+- Size is now two sliders: Icon Size and Text Size. The icon and contact photo are bigger by default, the title a bit smaller.
+- New Send Test Message: a message from a contact with a photo and the chat app's icon as a badge.
+
 ## 0.3.0
 - Settings rebuilt with ColorOS 17 components (COUI17 community library): large collapsing title with frosted glass, group cards, ColorOS switches and sliders, page slide transitions, light and dark mode following the system.
 - Uses ColorOS's own native bar materials on ColorOS devices.

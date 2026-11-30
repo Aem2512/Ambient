@@ -64,11 +64,11 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final PathInterpolator ease = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
-    private float dp, k;
+    private float dp, k, kt;   // icon scale, text scale
     private boolean blurMode, blurOk;
     private int maxBlur;
 
-    private View shade;
+    private View shade, glow;
     private LinearLayout content;
     private FrameLayout imgFrame;
     private ImageView main, small;
@@ -92,7 +92,8 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         super.onCreate(b);
         live = this;
         dp = getResources().getDisplayMetrics().density;
-        k = P.size(this) / 100f;
+        k = P.iconSize(this) / 100f;
+        kt = P.textSize(this) / 100f;
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         Window w = getWindow();
@@ -103,8 +104,11 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         blurMode = P.on(this, P.BLUR);
         WindowManager wm = getSystemService(WindowManager.class);
         blurOk = blurMode && wm != null && wm.isCrossWindowBlurEnabled();
-        maxBlur = Math.round(36 * dp);
-        scrim = new ColorDrawable(blurMode ? (blurOk ? 0x73000000 : 0xD9000000) : 0x00000000);
+        maxBlur = Math.round(48 * dp);
+        // Blur mode: the wallpaper is drawn behind this window (the locked screen behind an
+        // occluding window can be black), blurred by the system when cross-window blur is on.
+        if (blurMode) w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+        scrim = new ColorDrawable(blurMode ? (blurOk ? 0x59000000 : 0x00000000) : 0x00000000);
         w.setBackgroundDrawable(scrim);
 
         buildViews();
@@ -119,7 +123,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         armTimeout();
 
         sm = getSystemService(SensorManager.class);
-        P.log(this, "shown " + it.pkg + (blurMode ? (blurOk ? " (blur)" : " (blur unavailable, dark)") : " (black)"));
+        P.log(this, "shown " + it.pkg + (blurMode ? (blurOk ? " (system blur)" : " (system blur off, wallpaper-colour glow)") : " (black)"));
     }
 
     @Override
@@ -169,6 +173,12 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     private void buildViews() {
         FrameLayout root = new FrameLayout(this);
+        if (blurMode && !blurOk) {
+            // No system blur available: a soft field of the wallpaper's own colours instead.
+            glow = new View(this);
+            glow.setBackground(wallpaperGlow());
+            root.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+        }
         shade = new View(this);
         shade.setBackgroundColor(Color.BLACK);
         root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
@@ -179,13 +189,13 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
         root.addView(content, clp);
 
-        int frame = sx(170);
+        int frame = sx(200);
         imgFrame = new FrameLayout(this);
         imgFrame.setClipChildren(false);
         main = new ImageView(this);
-        imgFrame.addView(main, new FrameLayout.LayoutParams(sx(96), sx(96), Gravity.CENTER));
+        imgFrame.addView(main, new FrameLayout.LayoutParams(sx(112), sx(112), Gravity.CENTER));
         small = new ImageView(this);
-        imgFrame.addView(small, new FrameLayout.LayoutParams(sx(40), sx(40), Gravity.CENTER));
+        imgFrame.addView(small, new FrameLayout.LayoutParams(sx(44), sx(44), Gravity.CENTER));
         badge = new TextView(this);
         badge.setTextColor(Color.WHITE);
         badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14 * k);
@@ -200,7 +210,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         imgFrame.addView(badge, new FrameLayout.LayoutParams(-2, sx(28), Gravity.CENTER));
         content.addView(imgFrame, new LinearLayout.LayoutParams(frame, frame));
 
-        title = tv(17, Color.WHITE, "sans-serif-medium");
+        title = tv(16, Color.WHITE, "sans-serif-medium");
         title.setMaxLines(2);
         content.addView(title, lp(0));
         text = tv(14, 0xFFA1A1A6, "sans-serif");
@@ -219,9 +229,33 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         setContentView(root);
     }
 
-    private TextView tv(int sp, int color, String face) {
+    /** Dark gradient from the lock screen wallpaper's colours (no permission needed). */
+    private android.graphics.drawable.Drawable wallpaperGlow() {
+        int a = 0xFF1C1C2E, b = 0xFF0E0E16, c = 0xFF000000;
+        try {
+            android.app.WallpaperManager wpm = android.app.WallpaperManager.getInstance(this);
+            android.app.WallpaperColors wc = wpm.getWallpaperColors(android.app.WallpaperManager.FLAG_LOCK);
+            if (wc == null) wc = wpm.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
+            if (wc != null) {
+                a = dim(wc.getPrimaryColor().toArgb(), 0.55f);
+                b = dim(wc.getSecondaryColor() != null ? wc.getSecondaryColor().toArgb() : a, 0.40f);
+                c = dim(wc.getTertiaryColor() != null ? wc.getTertiaryColor().toArgb() : b, 0.25f);
+            }
+        } catch (Throwable t) { P.log(this, "wallpaper colours failed: " + t); }
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{a, b, c});
+        return g;
+    }
+
+    private static int dim(int col, float v) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(col, hsv);
+        hsv[2] = Math.min(hsv[2], 1f) * v;
+        return Color.HSVToColor(hsv);
+    }
+
+    private TextView tv(float sp, int color, String face) {
         TextView t = new TextView(this);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp * k);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp * kt);
         t.setTextColor(color);
         t.setTypeface(Typeface.create(face, Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
@@ -257,7 +291,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) main.getLayoutParams();
         FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) small.getLayoutParams();
         FrameLayout.LayoutParams bl = (FrameLayout.LayoutParams) badge.getLayoutParams();
-        int mainSize = showPhoto ? sx(118) : sx(96);
+        int mainSize = showPhoto ? sx(136) : sx(112);
         ml.width = ml.height = mainSize;
         main.setLayoutParams(ml);
         main.setImageBitmap(showPhoto ? it.photo : it.icon);
@@ -402,6 +436,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         if (blurMode) {
             shade.setAlpha(0);
             scrim.setAlpha(Math.round(255 * (1 - r)));
+            if (glow != null) glow.setAlpha(1 - r);
             setWindowBlur(Math.round((1 - r) * maxBlur));
         } else {
             shade.setAlpha(1 - r);

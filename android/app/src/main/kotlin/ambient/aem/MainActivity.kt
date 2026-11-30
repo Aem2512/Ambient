@@ -195,7 +195,8 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
         }
     }
     var timeout by remember { mutableIntStateOf(P.timeout(ctx)) }
-    var size by remember { mutableIntStateOf(P.size(ctx)) }
+    var iconSize by remember { mutableIntStateOf(P.iconSize(ctx)) }
+    var textSize by remember { mutableIntStateOf(P.textSize(ctx)) }
 
     Page(title = "Ambient", immersive = true) {
         PageList {
@@ -232,7 +233,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             }
             item {
                 GroupCard {
-                    val n = 10
+                    val n = 11
                     PrefSwitch("Enabled", P.ENABLED, cardListPositionOf(0, n))
                     PrefSwitch("Contact Photos", P.PHOTOS, cardListPositionOf(1, n))
                     PrefSwitch("Blurred Background", P.BLUR, cardListPositionOf(2, n))
@@ -252,21 +253,30 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         cardListPosition = cardListPositionOf(4, n),
                     )
                     SliderPreference(
-                        value = size.toFloat(),
-                        onValueChange = { size = (it / 5f).roundToInt() * 5; P.size(ctx, size) },
-                        title = "Size",
-                        valueText = "$size%",
-                        valueRange = P.SIZE_MIN.toFloat()..P.SIZE_MAX.toFloat(),
-                        steps = (P.SIZE_MAX - P.SIZE_MIN) / 5 - 1,
+                        value = iconSize.toFloat(),
+                        onValueChange = { iconSize = (it / 5f).roundToInt() * 5; P.iconSize(ctx, iconSize) },
+                        title = "Icon Size",
+                        valueText = "$iconSize%",
+                        valueRange = P.ICON_MIN.toFloat()..P.ICON_MAX.toFloat(),
+                        steps = (P.ICON_MAX - P.ICON_MIN) / 5 - 1,
                         cardListPosition = cardListPositionOf(5, n),
                     )
-                    PrefSwitch("Dismiss on Raise", P.RAISE, cardListPositionOf(6, n))
-                    PrefSwitch("Return to Sleep", P.SLEEP, cardListPositionOf(7, n))
-                    PrefSwitch("Show with Smartwatch Connected", P.WATCH, cardListPositionOf(8, n))
+                    SliderPreference(
+                        value = textSize.toFloat(),
+                        onValueChange = { textSize = (it / 5f).roundToInt() * 5; P.textSize(ctx, textSize) },
+                        title = "Text Size",
+                        valueText = "$textSize%",
+                        valueRange = P.TEXT_MIN.toFloat()..P.TEXT_MAX.toFloat(),
+                        steps = (P.TEXT_MAX - P.TEXT_MIN) / 5 - 1,
+                        cardListPosition = cardListPositionOf(6, n),
+                    )
+                    PrefSwitch("Dismiss on Raise", P.RAISE, cardListPositionOf(7, n))
+                    PrefSwitch("Return to Sleep", P.SLEEP, cardListPositionOf(8, n))
+                    PrefSwitch("Show with Smartwatch Connected", P.WATCH, cardListPositionOf(9, n))
                     ArrowPreference(
                         title = "Icon Pack",
                         statusText = packName,
-                        cardListPosition = cardListPositionOf(9, n),
+                        cardListPosition = cardListPositionOf(10, n),
                         onClick = { go(Screen.Packs) },
                     )
                 }
@@ -275,8 +285,14 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                 GroupCard {
                     ArrowPreference(
                         title = "Send Test Notification",
-                        cardListPosition = cardListPositionOf(0, 1),
-                        onClick = { Tester.send(ctx) },
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { Tester.send(ctx, false) },
+                    )
+                    ArrowPreference(
+                        title = "Send Test Message",
+                        summary = "From a contact, with photo and app badge",
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = { Tester.send(ctx, true) },
                     )
                 }
             }

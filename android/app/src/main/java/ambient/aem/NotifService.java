@@ -124,8 +124,8 @@ public class NotifService extends NotificationListenerService {
                 } catch (Throwable ignored) {}
             }
         }
-        if (photo != null) it.photo = Icons.circle(photo, Math.round(118 * d));
-        it.icon = Icons.appIcon(this, it.pkg, Math.round(96 * d));
+        if (photo != null) it.photo = Icons.circle(photo, Math.round(180 * d));
+        it.icon = Icons.appIcon(this, it.pkg, Math.round(160 * d));
         it.accent = Icons.accent(n.color, it.icon);
         it.count = countFor(it.pkg);
         if (it.count < 1) it.count = 1;

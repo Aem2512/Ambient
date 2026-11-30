@@ -26,10 +26,11 @@ final class P {
     static final String DEBUG = "debug";
     static final String CONTENT_ALL = "contentAll";
     static final String CONTENT_OFF = "contentOff";
-    static final String SIZE = "size";
+    static final String ICON_SIZE = "iconSize";
+    static final String TEXT_SIZE = "textSize";
 
     static final int TIMEOUT_MIN = 2, TIMEOUT_MAX = 10;
-    static final int SIZE_MIN = 70, SIZE_MAX = 140;
+    static final int ICON_MIN = 70, ICON_MAX = 160, TEXT_MIN = 70, TEXT_MAX = 140;
 
     private P() {}
 
@@ -48,8 +49,10 @@ final class P {
     static void set(Context c, String key, boolean v) { sp(c).edit().putBoolean(key, v).apply(); }
     static int timeout(Context c) { return sp(c).getInt(TIMEOUT, 5); }
     static void timeout(Context c, int s) { sp(c).edit().putInt(TIMEOUT, s).apply(); }
-    static int size(Context c) { return sp(c).getInt(SIZE, 100); }
-    static void size(Context c, int pct) { sp(c).edit().putInt(SIZE, pct).apply(); }
+    static int iconSize(Context c) { return sp(c).getInt(ICON_SIZE, 100); }
+    static void iconSize(Context c, int pct) { sp(c).edit().putInt(ICON_SIZE, pct).apply(); }
+    static int textSize(Context c) { return sp(c).getInt(TEXT_SIZE, 100); }
+    static void textSize(Context c, int pct) { sp(c).edit().putInt(TEXT_SIZE, pct).apply(); }
 
     static java.util.Set<String> contentOff(Context c) {
         return new java.util.HashSet<>(sp(c).getStringSet(CONTENT_OFF, new java.util.HashSet<>()));
