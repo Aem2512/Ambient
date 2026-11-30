@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'ambient.aem'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ambient.aem'
+        minSdk 31
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('AMB_KS') ?: 'missing.p12')
+            storeType 'pkcs12'
+            storePassword System.getenv('AMB_KS_PASS')
+            keyAlias 'ambient'
+            keyPassword System.getenv('AMB_KS_PASS')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
+    implementation 'androidx.palette:palette:1.0.0'
+}

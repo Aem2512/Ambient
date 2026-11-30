@@ -1,0 +1,95 @@
+package ambient.aem;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** Settings and the debug log. */
+final class P {
+    static final String ENABLED = "enabled";
+    static final String PHOTOS = "photos";
+    static final String BLUR = "blur";
+    static final String CONTENT = "content";
+    static final String TIMEOUT = "timeout";
+    static final String RAISE = "raise";
+    static final String SLEEP = "sleep";
+    static final String WATCH = "watch";
+    static final String ICON_PACK = "iconPack";
+    static final String HIDE_ICON = "hideIcon";
+    static final String DEBUG = "debug";
+
+    static final int TIMEOUT_MIN = 2, TIMEOUT_MAX = 10;
+
+    private P() {}
+
+    static SharedPreferences sp(Context c) {
+        return c.getSharedPreferences("settings", Context.MODE_PRIVATE);
+    }
+
+    static boolean def(String key) {
+        switch (key) {
+            case ENABLED: case PHOTOS: case CONTENT: case RAISE: case SLEEP: return true;
+            default: return false;
+        }
+    }
+
+    static boolean on(Context c, String key) { return sp(c).getBoolean(key, def(key)); }
+    static void set(Context c, String key, boolean v) { sp(c).edit().putBoolean(key, v).apply(); }
+    static int timeout(Context c) { return sp(c).getInt(TIMEOUT, 5); }
+    static void timeout(Context c, int s) { sp(c).edit().putInt(TIMEOUT, s).apply(); }
+    static String iconPack(Context c) { return sp(c).getString(ICON_PACK, ""); }
+    static void iconPack(Context c, String pkg) { sp(c).edit().putString(ICON_PACK, pkg).apply(); }
+
+    // ---- debug log ----
+    private static final Object LOCK = new Object();
+    private static final SimpleDateFormat FMT = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
+
+    static File logFile(Context c) { return new File(c.getFilesDir(), "debug.log"); }
+
+    static void log(Context c, String msg) {
+        if (c == null || !on(c, DEBUG)) return;
+        synchronized (LOCK) {
+            try {
+                File f = logFile(c);
+                if (f.length() > 256 * 1024) trim(f);
+                try (FileOutputStream o = new FileOutputStream(f, true)) {
+                    o.write((FMT.format(new Date()) + "  " + msg + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private static void trim(File f) throws Exception {
+        byte[] keep;
+        try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
+            long n = r.length(), from = n - 128 * 1024;
+            keep = new byte[(int) (n - from)];
+            r.seek(from);
+            r.readFully(keep);
+        }
+        try (FileOutputStream o = new FileOutputStream(f, false)) { o.write(keep); }
+    }
+
+    static String readLog(Context c) {
+        synchronized (LOCK) {
+            try {
+                File f = logFile(c);
+                if (!f.exists()) return "";
+                byte[] b = new byte[(int) f.length()];
+                try (RandomAccessFile r = new RandomAccessFile(f, "r")) { r.readFully(b); }
+                return new String(b, StandardCharsets.UTF_8);
+            } catch (Exception e) { return ""; }
+        }
+    }
+
+    static void clearLog(Context c) {
+        synchronized (LOCK) { logFile(c).delete(); }
+    }
+}

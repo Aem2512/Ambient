@@ -1,0 +1,177 @@
+package ambient.aem;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.Drawable;
+
+import androidx.palette.graphics.Palette;
+
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserFactory;
+
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** App icons (rounded-square, or from an icon pack), photos and accent colours. */
+final class Icons {
+    private Icons() {}
+
+    private static String packLoaded;
+    private static Map<String, String> packMap = new HashMap<>();        // component -> drawable
+    private static Map<String, String> packByPkg = new HashMap<>();      // package -> drawable
+    private static Resources packRes;
+
+    /** Installed icon packs: package -> label. */
+    static Map<String, String> listPacks(Context c) {
+        PackageManager pm = c.getPackageManager();
+        Map<String, String> out = new LinkedHashMap<>();
+        String[] actions = {"org.adw.launcher.THEMES", "com.novalauncher.THEME", "com.gau.go.launcherex.theme",
+                "com.teslacoilsw.launcher.THEME", "com.anddoes.launcher.THEME"};
+        for (String a : actions) {
+            List<ResolveInfo> l = pm.queryIntentActivities(new Intent(a), PackageManager.GET_META_DATA);
+            for (ResolveInfo r : l) {
+                String p = r.activityInfo.packageName;
+                if (!out.containsKey(p)) out.put(p, String.valueOf(r.loadLabel(pm)));
+            }
+        }
+        return out;
+    }
+
+    private static synchronized void loadPack(Context c, String pack) {
+        if (pack.equals(packLoaded)) return;
+        packLoaded = pack;
+        packMap = new HashMap<>();
+        packByPkg = new HashMap<>();
+        packRes = null;
+        if (pack.isEmpty()) return;
+        try {
+            packRes = c.getPackageManager().getResourcesForApplication(pack);
+            XmlPullParser xp;
+            int id = packRes.getIdentifier("appfilter", "xml", pack);
+            InputStream in = null;
+            if (id != 0) {
+                xp = packRes.getXml(id);
+            } else {
+                in = packRes.getAssets().open("appfilter.xml");
+                xp = XmlPullParserFactory.newInstance().newPullParser();
+                xp.setInput(in, "UTF-8");
+            }
+            int ev;
+            while ((ev = xp.next()) != XmlPullParser.END_DOCUMENT) {
+                if (ev != XmlPullParser.START_TAG || !"item".equals(xp.getName())) continue;
+                String comp = xp.getAttributeValue(null, "component");
+                String dr = xp.getAttributeValue(null, "drawable");
+                if (comp == null || dr == null) continue;
+                int s = comp.indexOf('{'), e = comp.indexOf('}');
+                if (s < 0 || e < s) continue;
+                String ci = comp.substring(s + 1, e);
+                packMap.put(ci, dr);
+                int slash = ci.indexOf('/');
+                if (slash > 0) {
+                    String p = ci.substring(0, slash);
+                    if (!packByPkg.containsKey(p)) packByPkg.put(p, dr);
+                }
+            }
+            if (in != null) in.close();
+            P.log(c, "icon pack " + pack + ": " + packMap.size() + " icons");
+        } catch (Exception e) {
+            P.log(c, "icon pack load failed: " + e);
+        }
+    }
+
+    private static Drawable fromPack(Context c, String pkg) {
+        String pack = P.iconPack(c);
+        loadPack(c, pack);
+        if (packRes == null) return null;
+        try {
+            String dr = null;
+            Intent li = c.getPackageManager().getLaunchIntentForPackage(pkg);
+            if (li != null && li.getComponent() != null) {
+                ComponentName cn = li.getComponent();
+                dr = packMap.get(cn.getPackageName() + "/" + cn.getClassName());
+            }
+            if (dr == null) dr = packByPkg.get(pkg);
+            if (dr == null) return null;
+            int id = packRes.getIdentifier(dr, "drawable", pack);
+            if (id == 0) return null;
+            return packRes.getDrawable(id, null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** App icon as a bitmap of the given size: from the icon pack, or rounded-square. */
+    static Bitmap appIcon(Context c, String pkg, int size) {
+        Drawable d = fromPack(c, pkg);
+        boolean packed = d != null;
+        if (d == null) {
+            try { d = c.getPackageManager().getApplicationIcon(pkg); }
+            catch (Exception e) { d = c.getPackageManager().getDefaultActivityIcon(); }
+        }
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        if (!packed && d instanceof AdaptiveIconDrawable) {
+            AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
+            Path clip = new Path();
+            float r = size * 0.225f;
+            clip.addRoundRect(new RectF(0, 0, size, size), r, r, Path.Direction.CW);
+            cv.clipPath(clip);
+            int o = Math.round(size * 0.25f), s = Math.round(size * 1.5f);
+            if (a.getBackground() != null) { a.getBackground().setBounds(-o, -o, s - o, s - o); a.getBackground().draw(cv); }
+            if (a.getForeground() != null) { a.getForeground().setBounds(-o, -o, s - o, s - o); a.getForeground().draw(cv); }
+        } else {
+            d.setBounds(0, 0, size, size);
+            d.draw(cv);
+        }
+        return b;
+    }
+
+    /** A drawable as a circular-cropped bitmap. */
+    static Bitmap circle(Drawable d, int size) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Path clip = new Path();
+        clip.addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW);
+        cv.clipPath(clip);
+        int w = Math.max(1, d.getIntrinsicWidth()), h = Math.max(1, d.getIntrinsicHeight());
+        float sc = Math.max(size / (float) w, size / (float) h);
+        int dw = Math.round(w * sc), dh = Math.round(h * sc);
+        int l = (size - dw) / 2, t = (size - dh) / 2;
+        d.setBounds(l, t, l + dw, t + dh);
+        d.draw(cv);
+        return b;
+    }
+
+    /** Readable accent colour for the small app label. */
+    static int accent(int notifColor, Bitmap icon) {
+        int col = notifColor;
+        if (col == 0 || Color.alpha(col) < 200) {
+            col = 0xFF8E8E93;
+            if (icon != null) {
+                Palette p = Palette.from(icon).maximumColorCount(16).generate();
+                Palette.Swatch s = p.getVibrantSwatch();
+                if (s == null) s = p.getLightVibrantSwatch();
+                if (s == null) s = p.getDominantSwatch();
+                if (s != null) col = s.getRgb();
+            }
+        }
+        float[] hsv = new float[3];
+        Color.colorToHSV(col | 0xFF000000, hsv);
+        if (hsv[2] < 0.75f) hsv[2] = 0.75f;
+        if (hsv[1] < 0.15f) hsv[2] = Math.max(hsv[2], 0.85f);
+        return Color.HSVToColor(hsv);
+    }
+}

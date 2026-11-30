@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ambient</string>
+    <string name="a11y_desc">Lets Ambient wake the screen for notifications and turn it back off afterwards. It does not read anything on your screen.</string>
+</resources>

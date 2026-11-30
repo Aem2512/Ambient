@@ -1,0 +1,474 @@
+package ambient.aem;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.PathInterpolator;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.dynamicanimation.animation.DynamicAnimation;
+import androidx.dynamicanimation.animation.SpringAnimation;
+import androidx.dynamicanimation.animation.SpringForce;
+
+import java.util.Locale;
+
+/** The ambient notification screen: wakes the display, shows one app's notification, then goes away. */
+public class GlanceActivity extends Activity implements SensorEventListener {
+    static volatile GlanceActivity live;
+    private static volatile Item pending;
+
+    /** Launch (or update) the ambient screen. */
+    static void show(Context c, Item it) {
+        GlanceActivity g = live;
+        if (g != null) { g.post(it); return; }
+        pending = it;
+        Context from = SleepService.instance != null ? SleepService.instance : c;
+        Intent i = new Intent(from, GlanceActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        try {
+            from.startActivity(i);
+            P.log(c, "launch screen (" + (from instanceof SleepService ? "accessibility" : "listener") + ")");
+        } catch (Throwable t) {
+            P.log(c, "launch failed: " + t);
+        }
+    }
+
+    // timings (ms)
+    private static final int IN_MS = 560, OUT_MS = 380, SWAP_MS = 220;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final PathInterpolator ease = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
+    private float dp;
+    private boolean blurMode, blurOk;
+    private int maxBlur;
+
+    private View shade;
+    private LinearLayout content;
+    private FrameLayout imgFrame;
+    private ImageView main, small;
+    private TextView badge, title, text, label;
+    private ColorDrawable scrim;
+
+    private Item item;
+    private float p;            // 0 = hidden, 1 = fully shown
+    private float reveal;       // 0 = covered, 1 = lock screen visible (dismiss)
+    private ValueAnimator anim, revealAnim;
+    private int lastBlur = -1;
+    private float bgIn;
+    private boolean leaving;
+
+    private SensorManager sm;
+    private float[] base;
+    private long shownAt;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        live = this;
+        dp = getResources().getDisplayMetrics().density;
+        setShowWhenLocked(true);
+        setTurnScreenOn(true);
+        Window w = getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        w.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        w.setDecorFitsSystemWindows(false);
+
+        blurMode = P.on(this, P.BLUR);
+        WindowManager wm = getSystemService(WindowManager.class);
+        blurOk = blurMode && wm != null && wm.isCrossWindowBlurEnabled();
+        maxBlur = Math.round(36 * dp);
+        scrim = new ColorDrawable(blurMode ? (blurOk ? 0x73000000 : 0xD9000000) : 0x00000000);
+        w.setBackgroundDrawable(scrim);
+
+        buildViews();
+        hideBars();
+
+        Item it = pending;
+        pending = null;
+        if (it == null) { finishNow(); return; }
+        bind(it);
+        apply(0);
+        animateTo(1, IN_MS);
+        armTimeout();
+
+        sm = getSystemService(SensorManager.class);
+        P.log(this, "shown " + it.pkg + (blurMode ? (blurOk ? " (blur)" : " (blur unavailable, dark)") : " (black)"));
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        Item it = pending;
+        pending = null;
+        if (it != null) post(it);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        shownAt = System.currentTimeMillis();
+        base = null;
+        if (sm != null && P.on(this, P.RAISE)) {
+            Sensor g = sm.getDefaultSensor(Sensor.TYPE_GRAVITY);
+            if (g == null) g = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            if (g != null) sm.registerListener(this, g, SensorManager.SENSOR_DELAY_UI);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (sm != null) sm.unregisterListener(this);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Power button, unlock, or another app took over: leave quietly.
+        if (!isFinishing()) finishNow();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (live == this) live = null;
+        h.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() { dismiss(false); }
+
+    // ---------------------------------------------------------------- views
+
+    private void buildViews() {
+        FrameLayout root = new FrameLayout(this);
+        shade = new View(this);
+        shade.setBackgroundColor(Color.BLACK);
+        root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        root.addView(content, clp);
+
+        int frame = px(170);
+        imgFrame = new FrameLayout(this);
+        imgFrame.setClipChildren(false);
+        main = new ImageView(this);
+        imgFrame.addView(main, new FrameLayout.LayoutParams(px(96), px(96), Gravity.CENTER));
+        small = new ImageView(this);
+        imgFrame.addView(small, new FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER));
+        badge = new TextView(this);
+        badge.setTextColor(Color.WHITE);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        badge.setGravity(Gravity.CENTER);
+        badge.setMinWidth(px(28));
+        badge.setPadding(px(7), 0, px(7), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFFFF3B30);
+        bg.setCornerRadius(px(14));
+        badge.setBackground(bg);
+        imgFrame.addView(badge, new FrameLayout.LayoutParams(-2, px(28), Gravity.CENTER));
+        content.addView(imgFrame, new LinearLayout.LayoutParams(frame, frame));
+
+        title = tv(17, Color.WHITE, "sans-serif-medium");
+        title.setMaxLines(2);
+        content.addView(title, lp(0));
+        text = tv(14, 0xFFA1A1A6, "sans-serif");
+        text.setMaxLines(4);
+        content.addView(text, lp(-4));
+        label = tv(11, Color.WHITE, "sans-serif-medium");
+        label.setLetterSpacing(0.08f);
+        label.setAllCaps(true);
+        label.setMaxLines(1);
+        content.addView(label, lp(-6));
+
+        root.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) dismiss(false);
+            return true;
+        });
+        setContentView(root);
+    }
+
+    private TextView tv(int sp, int color, String face) {
+        TextView t = new TextView(this);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setTypeface(Typeface.create(face, Typeface.NORMAL));
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(px(44), px(6), px(44), px(6));
+        return t;
+    }
+
+    private LinearLayout.LayoutParams lp(int topDp) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2);
+        l.topMargin = px(topDp);
+        return l;
+    }
+
+    private int px(float v) { return Math.round(v * dp); }
+
+    private void hideBars() {
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c != null) {
+            c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        }
+    }
+
+    // ---------------------------------------------------------------- content
+
+    private void bind(Item it) {
+        item = it;
+        boolean stacked = it.count > 1;
+        boolean showPhoto = !stacked && it.photo != null && P.on(this, P.PHOTOS);
+        imgFrame.setVisibility(P.on(this, P.HIDE_ICON) ? View.GONE : View.VISIBLE);
+
+        FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) main.getLayoutParams();
+        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) small.getLayoutParams();
+        FrameLayout.LayoutParams bl = (FrameLayout.LayoutParams) badge.getLayoutParams();
+        int mainSize = showPhoto ? px(118) : px(96);
+        ml.width = ml.height = mainSize;
+        main.setLayoutParams(ml);
+        main.setImageBitmap(showPhoto ? it.photo : it.icon);
+        main.setElevation(0);
+
+        float half = mainSize / 2f;
+        if (showPhoto) {
+            small.setVisibility(View.VISIBLE);
+            small.setImageBitmap(it.icon);
+            sl.gravity = Gravity.CENTER;
+            small.setLayoutParams(sl);
+            small.setTranslationX(half * 0.72f);
+            small.setTranslationY(half * 0.72f);
+        } else {
+            small.setVisibility(View.GONE);
+        }
+        badge.setVisibility(stacked ? View.VISIBLE : View.GONE);
+        badge.setText(it.count > 99 ? "99+" : String.valueOf(it.count));
+        badge.setLayoutParams(bl);
+        badge.setTranslationX(half * 0.78f);
+        badge.setTranslationY(-half * 0.78f);
+
+        String t = stacked ? it.count + " Notifications" : it.title;
+        title.setText(t);
+        title.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+        String body = stacked || !P.on(this, P.CONTENT) ? "" : it.text;
+        text.setText(body);
+        text.setVisibility(body.isEmpty() ? View.GONE : View.VISIBLE);
+        label.setText(it.label.toUpperCase(Locale.getDefault()));
+        label.setTextColor(it.accent);
+    }
+
+    /** Called when a new notification arrives while the screen is up. */
+    void post(Item it) {
+        runOnUiThread(() -> {
+            if (isFinishing()) { show(getApplicationContext(), it); return; }
+            boolean wasLeaving = leaving;
+            leaving = false;
+            if (revealAnim != null) revealAnim.cancel();
+            reveal = 0;
+            applyReveal();
+            armTimeout();
+            if (item != null && item.pkg.equals(it.pkg) && !wasLeaving && p > 0.5f) {
+                boolean grew = it.count > item.count;
+                bind(it);
+                if (grew) bump();
+                P.log(this, "stack " + it.pkg + " -> " + it.count);
+            } else if (p < 0.05f) {
+                bind(it);
+                animateTo(1, IN_MS);
+            } else {
+                // another app: dissolve the old one, focus the new one in
+                animateTo(0, SWAP_MS, () -> { bind(it); animateTo(1, IN_MS); });
+                P.log(this, "replace with " + it.pkg);
+            }
+        });
+    }
+
+    private void bump() {
+        content.setScaleX(1.07f);
+        content.setScaleY(1.07f);
+        spring(content, DynamicAnimation.SCALE_X, 1f, 520f, 0.38f);
+        spring(content, DynamicAnimation.SCALE_Y, 1f, 520f, 0.38f);
+        if (badge.getVisibility() == View.VISIBLE) {
+            badge.setScaleX(0.5f);
+            badge.setScaleY(0.5f);
+            spring(badge, DynamicAnimation.SCALE_X, 1f, 700f, 0.42f);
+            spring(badge, DynamicAnimation.SCALE_Y, 1f, 700f, 0.42f);
+        }
+    }
+
+    private static void spring(View v, DynamicAnimation.ViewProperty prop, float to, float stiff, float damp) {
+        SpringAnimation s = new SpringAnimation(v, prop, to);
+        s.getSpring().setStiffness(stiff).setDampingRatio(damp);
+        s.start();
+    }
+
+    // ---------------------------------------------------------------- animation
+
+    private float clamp(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+    /** Lays every element out for show-progress v (0..1). Reversible at any point. */
+    private void apply(float v) {
+        p = v;
+        float e = ease.getInterpolation(clamp(v));
+        float s = 0.05f + 0.95f * e;
+        imgFrame.setScaleX(s);
+        imgFrame.setScaleY(s);
+        imgFrame.setAlpha(clamp(v * 2.6f));
+        blur(imgFrame, (1 - e) * 26 * dp);
+        stage(title, v, 0.10f, 12);
+        stage(text, v, 0.18f, 14);
+        stage(label, v, 0.24f, 14);
+        if (blurMode && reveal == 0 && e > bgIn) {
+            // background only ever comes in (a swap to another app keeps it)
+            bgIn = e;
+            shade.setAlpha(1 - e);
+            setWindowBlur(Math.round(e * maxBlur));
+        }
+    }
+
+    private void stage(View t, float v, float delay, float fromDp) {
+        float q = ease.getInterpolation(clamp((v - delay) / (1 - delay)));
+        t.setAlpha(q);
+        t.setTranslationY((1 - q) * fromDp * dp);
+        blur(t, (1 - q) * 14 * dp);
+    }
+
+    private static void blur(View v, float r) {
+        if (r < 0.5f) v.setRenderEffect(null);
+        else v.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL));
+    }
+
+    private void setWindowBlur(int r) {
+        if (!blurOk || r == lastBlur) return;
+        if (lastBlur >= 0 && Math.abs(r - lastBlur) < 2 && r != 0 && r != maxBlur) return;
+        lastBlur = r;
+        getWindow().setBackgroundBlurRadius(r);
+    }
+
+    private void animateTo(float target, int fullMs) { animateTo(target, fullMs, null); }
+
+    private void animateTo(float target, int fullMs, Runnable end) {
+        if (anim != null) { anim.removeAllListeners(); anim.cancel(); }
+        float from = p;
+        long ms = Math.max(1, Math.round(fullMs * Math.abs(target - from)));
+        anim = ValueAnimator.ofFloat(from, target);
+        anim.setDuration(ms);
+        anim.setInterpolator(new LinearInterpolator());
+        anim.addUpdateListener(a -> apply((float) a.getAnimatedValue()));
+        if (end != null) anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) end.run(); }
+        });
+        anim.start();
+    }
+
+    /** Lock-screen reveal while leaving: the black (or blur) dissolves away. */
+    private void applyReveal() {
+        float r = reveal;
+        if (blurMode) {
+            shade.setAlpha(0);
+            scrim.setAlpha(Math.round(255 * (1 - r)));
+            setWindowBlur(Math.round((1 - r) * maxBlur));
+        } else {
+            shade.setAlpha(1 - r);
+        }
+    }
+
+    // ---------------------------------------------------------------- leaving
+
+    private final Runnable timeoutRun = () -> {
+        boolean sleep = P.on(this, P.SLEEP) && SleepService.instance != null;
+        P.log(this, "timeout, " + (sleep ? "back to sleep" : "to lock screen"));
+        dismiss(sleep);
+    };
+
+    private void armTimeout() {
+        h.removeCallbacks(timeoutRun);
+        h.postDelayed(timeoutRun, IN_MS + P.timeout(this) * 1000L);
+    }
+
+    /** toSleep: fade the content and turn the screen off; otherwise dissolve into the lock screen. */
+    private void dismiss(boolean toSleep) {
+        if (leaving && toSleep) return;
+        leaving = true;
+        h.removeCallbacks(timeoutRun);
+        if (toSleep) {
+            animateTo(0, OUT_MS, () -> {
+                SleepService.sleep();
+                h.postDelayed(this::finishNow, 150);
+            });
+            return;
+        }
+        animateTo(0, OUT_MS, null);
+        if (revealAnim != null) revealAnim.cancel();
+        revealAnim = ValueAnimator.ofFloat(reveal, 1);
+        revealAnim.setDuration(Math.max(1, Math.round(OUT_MS * 1.2f * (1 - reveal))));
+        revealAnim.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
+        revealAnim.addUpdateListener(a -> { reveal = (float) a.getAnimatedValue(); applyReveal(); });
+        revealAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+            boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator a) { if (!cancelled) finishNow(); }
+        });
+        revealAnim.start();
+    }
+
+    private void finishNow() {
+        if (live == this) live = null;
+        finish();
+        if (android.os.Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0);
+        else overridePendingTransition(0, 0);
+    }
+
+    // ---------------------------------------------------------------- raise to dismiss
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        float[] g = e.values;
+        if (System.currentTimeMillis() - shownAt < 350) return;
+        if (base == null) { base = new float[]{g[0], g[1], g[2]}; return; }
+        double dot = base[0] * g[0] + base[1] * g[1] + base[2] * g[2];
+        double n = Math.sqrt(base[0] * base[0] + base[1] * base[1] + base[2] * base[2])
+                * Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+        if (n < 1) return;
+        double deg = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, dot / n))));
+        if (deg > 32 && !leaving) {
+            P.log(this, "raised (" + Math.round(deg) + " deg), dismiss");
+            dismiss(false);
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int a) {}
+}
