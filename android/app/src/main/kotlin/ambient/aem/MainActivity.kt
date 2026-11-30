@@ -709,12 +709,12 @@ private val TUNE_GROUPS: List<Pair<String, List<Tune>>> = listOf(
 private fun TuningPage(back: () -> Unit) {
     val ctx = LocalContext.current
     var gen by remember { mutableIntStateOf(0) }   // bumped by Reset to re-read every value
+    // Behind Noctis its own blur and dim are used instead of the Blurred Background ones
+    val noctisWall = remember {
+        try { android.app.WallpaperManager.getInstance(ctx).wallpaperInfo?.packageName == "voidzen.aem" } catch (_: Throwable) { false }
+    }
     Page(title = "Fine Tuning", onBack = back, immersive = true) {
         PageList {
-            // Behind Noctis its own blur and dim are used instead of the Blurred Background ones
-            val noctisWall = remember {
-                try { android.app.WallpaperManager.getInstance(ctx).wallpaperInfo?.packageName == "voidzen.aem" } catch (_: Throwable) { false }
-            }
             TUNE_GROUPS.forEach { (group, tunes) ->
                 val note = when (group) {
                     "Blurred Background" -> if (noctisWall) "  ·  not used, Noctis is your wallpaper" else "  ·  in use"
