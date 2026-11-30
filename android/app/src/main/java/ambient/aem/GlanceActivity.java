@@ -64,7 +64,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final PathInterpolator ease = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
-    private float dp;
+    private float dp, k;
     private boolean blurMode, blurOk;
     private int maxBlur;
 
@@ -92,6 +92,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         super.onCreate(b);
         live = this;
         dp = getResources().getDisplayMetrics().density;
+        k = P.size(this) / 100f;
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         Window w = getWindow();
@@ -178,25 +179,25 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
         root.addView(content, clp);
 
-        int frame = px(170);
+        int frame = sx(170);
         imgFrame = new FrameLayout(this);
         imgFrame.setClipChildren(false);
         main = new ImageView(this);
-        imgFrame.addView(main, new FrameLayout.LayoutParams(px(96), px(96), Gravity.CENTER));
+        imgFrame.addView(main, new FrameLayout.LayoutParams(sx(96), sx(96), Gravity.CENTER));
         small = new ImageView(this);
-        imgFrame.addView(small, new FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER));
+        imgFrame.addView(small, new FrameLayout.LayoutParams(sx(40), sx(40), Gravity.CENTER));
         badge = new TextView(this);
         badge.setTextColor(Color.WHITE);
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14 * k);
         badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         badge.setGravity(Gravity.CENTER);
-        badge.setMinWidth(px(28));
-        badge.setPadding(px(7), 0, px(7), 0);
+        badge.setMinWidth(sx(28));
+        badge.setPadding(sx(7), 0, sx(7), 0);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xFFFF3B30);
-        bg.setCornerRadius(px(14));
+        bg.setCornerRadius(sx(14));
         badge.setBackground(bg);
-        imgFrame.addView(badge, new FrameLayout.LayoutParams(-2, px(28), Gravity.CENTER));
+        imgFrame.addView(badge, new FrameLayout.LayoutParams(-2, sx(28), Gravity.CENTER));
         content.addView(imgFrame, new LinearLayout.LayoutParams(frame, frame));
 
         title = tv(17, Color.WHITE, "sans-serif-medium");
@@ -220,7 +221,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     private TextView tv(int sp, int color, String face) {
         TextView t = new TextView(this);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp * k);
         t.setTextColor(color);
         t.setTypeface(Typeface.create(face, Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
@@ -235,6 +236,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     }
 
     private int px(float v) { return Math.round(v * dp); }
+    private int sx(float v) { return Math.round(v * dp * k); }
 
     private void hideBars() {
         WindowInsetsController c = getWindow().getInsetsController();
@@ -255,7 +257,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams ml = (FrameLayout.LayoutParams) main.getLayoutParams();
         FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) small.getLayoutParams();
         FrameLayout.LayoutParams bl = (FrameLayout.LayoutParams) badge.getLayoutParams();
-        int mainSize = showPhoto ? px(118) : px(96);
+        int mainSize = showPhoto ? sx(118) : sx(96);
         ml.width = ml.height = mainSize;
         main.setLayoutParams(ml);
         main.setImageBitmap(showPhoto ? it.photo : it.icon);
@@ -281,7 +283,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         String t = stacked ? it.count + " Notifications" : it.title;
         title.setText(t);
         title.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
-        String body = stacked || !P.on(this, P.CONTENT) ? "" : it.text;
+        String body = stacked || !P.showContent(this, it.pkg) ? "" : it.text;
         text.setText(body);
         text.setVisibility(body.isEmpty() ? View.GONE : View.VISIBLE);
         label.setText(it.label.toUpperCase(Locale.getDefault()));

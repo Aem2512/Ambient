@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
             case "advanced": next = advanced(); break;
             case "packs": next = packs(); break;
             case "log": next = logPage(); break;
+            case "content": next = contentPage(); break;
             default: next = mainPage();
         }
         View old = current;
@@ -140,8 +141,11 @@ public class MainActivity extends Activity {
         toggle(g, "Enabled", P.ENABLED);
         toggle(g, "Contact Photos", P.PHOTOS);
         toggle(g, "Blurred Background", P.BLUR);
-        toggle(g, "Show Content", P.CONTENT);
-        timeoutRow(g);
+        String cs = !P.on(this, P.CONTENT) ? "Off" : P.on(this, P.CONTENT_ALL) ? "All Apps"
+                : P.contentOff(this).size() + " Hidden";
+        nav(g, "Show Content", cs, () -> go("content", true));
+        slider(g, "Timeout", P.TIMEOUT_MIN, P.TIMEOUT_MAX, 1, P.timeout(this), v -> P.timeout(this, v), v -> v + " s");
+        slider(g, "Size", P.SIZE_MIN, P.SIZE_MAX, 5, P.size(this), v -> P.size(this, v), v -> v + "%");
         toggle(g, "Dismiss on Raise", P.RAISE);
         toggle(g, "Return to Sleep", P.SLEEP);
         toggle(g, "Show with Smartwatch Connected", P.WATCH);
@@ -195,6 +199,92 @@ public class MainActivity extends Activity {
         Map<String, String> all = Icons.listPacks(this);
         for (Map.Entry<String, String> e : all.entrySet()) choice(g, e.getValue(), e.getKey(), cur);
         if (all.isEmpty()) col.addView(footer("No icon packs installed."));
+        return root(col);
+    }
+
+    private View contentPage() {
+        LinearLayout col = pageShell("Show Content", "Ambient", "main");
+        col.addView(header(""));
+        LinearLayout g = group(col);
+        toggle(g, "Show Content", P.CONTENT, () -> go("content", false));
+        if (!P.on(this, P.CONTENT)) {
+            col.addView(footer("Only the app and the sender are shown."));
+            return root(col);
+        }
+        col.addView(header(""));
+        LinearLayout a = group(col);
+        toggle(a, "All Apps", P.CONTENT_ALL, () -> go("content", false));
+        if (P.on(this, P.CONTENT_ALL)) {
+            col.addView(footer("Turn off All Apps to choose which apps show their message text."));
+            return root(col);
+        }
+        col.addView(footer("Message text is shown only for apps that are on."));
+
+        android.widget.EditText search = new android.widget.EditText(this);
+        search.setHint("Search");
+        search.setHintTextColor(GREY);
+        search.setTextColor(Color.WHITE);
+        search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        search.setSingleLine(true);
+        search.setPadding(px(14), px(10), px(14), px(10));
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setColor(CARD);
+        sbg.setCornerRadius(px(10));
+        search.setBackground(sbg);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.topMargin = px(14);
+        slp.bottomMargin = px(10);
+        col.addView(search, slp);
+
+        LinearLayout list = group(col);
+        java.util.Set<String> off = P.contentOff(this);
+        new Thread(() -> {
+            PackageManager pm = getPackageManager();
+            List<ResolveInfo> ri = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+            java.util.TreeMap<String, String> apps = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            java.util.Map<String, String> names = new java.util.HashMap<>();
+            for (ResolveInfo r : ri) {
+                String pkg = r.activityInfo.packageName;
+                if (pkg.equals(getPackageName()) || names.containsKey(pkg)) continue;
+                String name = String.valueOf(r.loadLabel(pm));
+                names.put(pkg, name);
+                apps.put(name + " " + pkg, pkg);
+            }
+            runOnUiThread(() -> {
+                java.util.List<View> rows = new java.util.ArrayList<>();
+                for (String pkg : apps.values()) {
+                    String name = names.get(pkg);
+                    LinearLayout r = row(list, name);
+                    r.setTag(name.toLowerCase());
+                    android.widget.ImageView ic = new android.widget.ImageView(this);
+                    LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(px(30), px(30));
+                    il.rightMargin = px(12);
+                    r.addView(ic, 0, il);
+                    Switch sw = makeSwitch(!off.contains(pkg));
+                    sw.setOnCheckedChangeListener((v, on) -> P.contentFor(this, pkg, on));
+                    r.addView(sw);
+                    r.setOnClickListener(v -> sw.toggle());
+                    rows.add(r);
+                }
+                new Thread(() -> {
+                    for (int i = 0; i < rows.size(); i++) {
+                        View r = rows.get(i);
+                        String pkg = (String) apps.values().toArray()[i];
+                        android.graphics.Bitmap b = Icons.appIcon(this, pkg, px(30));
+                        r.post(() -> ((android.widget.ImageView) ((LinearLayout) r).getChildAt(0)).setImageBitmap(b));
+                    }
+                }).start();
+                search.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence c, int a1, int b1, int c1) {}
+                    @Override public void onTextChanged(CharSequence c, int a1, int b1, int c1) {}
+                    @Override public void afterTextChanged(android.text.Editable ed) {
+                        String q = ed.toString().trim().toLowerCase();
+                        for (int i = 0; i < list.getChildCount(); i++) list.getChildAt(i).setVisibility(q.isEmpty() ? View.VISIBLE : View.GONE);
+                        if (!q.isEmpty()) for (View r : rows) if (((String) r.getTag()).contains(q)) r.setVisibility(View.VISIBLE);
+                    }
+                });
+            });
+        }).start();
         return root(col);
     }
 
@@ -292,32 +382,44 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    private void toggle(LinearLayout g, String label, String key) {
-        LinearLayout r = row(g, label);
+    private Switch makeSwitch(boolean on) {
         Switch s = new Switch(this);
-        s.setChecked(P.on(this, key));
+        s.setChecked(on);
         int[][] st = {{android.R.attr.state_checked}, {}};
         s.setTrackTintList(new ColorStateList(st, new int[]{GREEN, 0xFF39393D}));
         s.setThumbTintList(new ColorStateList(st, new int[]{Color.WHITE, Color.WHITE}));
-        s.setOnCheckedChangeListener((v, on) -> P.set(this, key, on));
+        return s;
+    }
+
+    private void toggle(LinearLayout g, String label, String key) { toggle(g, label, key, null); }
+
+    private void toggle(LinearLayout g, String label, String key, Runnable after) {
+        LinearLayout r = row(g, label);
+        Switch s = makeSwitch(P.on(this, key));
+        s.setOnCheckedChangeListener((v, on) -> {
+            P.set(this, key, on);
+            if (after != null) h.postDelayed(after, 250);
+        });
         r.addView(s);
         r.setOnClickListener(v -> s.toggle());
     }
 
-    private void timeoutRow(LinearLayout g) {
-        LinearLayout r = row(g, "Timeout");
-        TextView val = text(P.timeout(this) + " s", 17, GREY, false);
+    private void slider(LinearLayout g, String label, int min, int max, int step, int cur,
+                        java.util.function.IntConsumer set, java.util.function.IntFunction<String> fmt) {
+        LinearLayout r = row(g, label);
+        TextView val = text(fmt.apply(cur), 17, GREY, false);
         r.addView(val);
         SeekBar sb = new SeekBar(this);
-        sb.setMax(P.TIMEOUT_MAX - P.TIMEOUT_MIN);
-        sb.setProgress(P.timeout(this) - P.TIMEOUT_MIN);
+        sb.setMax((max - min) / step);
+        sb.setProgress((cur - min) / step);
         sb.setProgressTintList(ColorStateList.valueOf(BLUE));
         sb.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
         sb.setPadding(px(16), px(2), px(16), px(14));
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
-                P.timeout(MainActivity.this, v + P.TIMEOUT_MIN);
-                val.setText((v + P.TIMEOUT_MIN) + " s");
+                int x = min + v * step;
+                set.accept(x);
+                val.setText(fmt.apply(x));
             }
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}

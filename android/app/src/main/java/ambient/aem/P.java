@@ -24,8 +24,12 @@ final class P {
     static final String ICON_PACK = "iconPack";
     static final String HIDE_ICON = "hideIcon";
     static final String DEBUG = "debug";
+    static final String CONTENT_ALL = "contentAll";
+    static final String CONTENT_OFF = "contentOff";
+    static final String SIZE = "size";
 
     static final int TIMEOUT_MIN = 2, TIMEOUT_MAX = 10;
+    static final int SIZE_MIN = 70, SIZE_MAX = 140;
 
     private P() {}
 
@@ -35,7 +39,7 @@ final class P {
 
     static boolean def(String key) {
         switch (key) {
-            case ENABLED: case PHOTOS: case CONTENT: case RAISE: case SLEEP: return true;
+            case ENABLED: case PHOTOS: case CONTENT: case CONTENT_ALL: case RAISE: case SLEEP: return true;
             default: return false;
         }
     }
@@ -44,6 +48,23 @@ final class P {
     static void set(Context c, String key, boolean v) { sp(c).edit().putBoolean(key, v).apply(); }
     static int timeout(Context c) { return sp(c).getInt(TIMEOUT, 5); }
     static void timeout(Context c, int s) { sp(c).edit().putInt(TIMEOUT, s).apply(); }
+    static int size(Context c) { return sp(c).getInt(SIZE, 100); }
+    static void size(Context c, int pct) { sp(c).edit().putInt(SIZE, pct).apply(); }
+
+    static java.util.Set<String> contentOff(Context c) {
+        return new java.util.HashSet<>(sp(c).getStringSet(CONTENT_OFF, new java.util.HashSet<>()));
+    }
+    static void contentFor(Context c, String pkg, boolean show) {
+        java.util.Set<String> s = contentOff(c);
+        if (show) s.remove(pkg); else s.add(pkg);
+        sp(c).edit().putStringSet(CONTENT_OFF, s).apply();
+    }
+    /** Show the message text for this app? */
+    static boolean showContent(Context c, String pkg) {
+        if (!on(c, CONTENT)) return false;
+        return on(c, CONTENT_ALL) || !contentOff(c).contains(pkg);
+    }
+
     static String iconPack(Context c) { return sp(c).getString(ICON_PACK, ""); }
     static void iconPack(Context c, String pkg) { sp(c).edit().putString(ICON_PACK, pkg).apply(); }
 
