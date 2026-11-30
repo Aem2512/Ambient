@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+- Tap the app icon (or photo) to open: it unlocks with your usual method (face, fingerprint or PIN) and opens that notification, the chat, the video and so on. Tapping anywhere else still just dismisses. Advanced > Tap Icon to Open.
+- Battery saver: when it is on, Ambient automatically uses a plain black background (no blur, no vignette).
+- Fine Tuning has a live preview at the top that follows every slider.
+- Settings rows have ColorOS-style coloured icons; the logo card breathes very gently.
+- Sliders tick lightly on each step (Advanced > Slider Haptics).
+
 ## 1.2.0
 - A wide Ambient logo card at the top of Settings, glowing in your accent colour. Pull down and it stretches with a springy ColorOS-style tension while the logo grows. It also moves the settings lower on the screen, easier to reach with one hand.
 

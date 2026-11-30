@@ -106,6 +106,11 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         w.setDecorFitsSystemWindows(false);
 
         blurMode = P.on(this, P.BLUR);
+        // battery saver on: plain black (no blur, no vignette, no Noctis effects), like a system feature
+        if (blurMode && getSystemService(android.os.PowerManager.class).isPowerSaveMode()) {
+            blurMode = false;
+            P.log(this, "battery saver: black background");
+        }
         WindowManager wm = getSystemService(WindowManager.class);
         blurOk = blurMode && wm != null && wm.isCrossWindowBlurEnabled();
         inMs = Math.max(1, P.tune(this, P.T_IN));

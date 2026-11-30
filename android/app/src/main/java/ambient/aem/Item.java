@@ -14,5 +14,7 @@ final class Item {
     Bitmap icon;       // app icon (rounded square or icon pack)
     Bitmap photo;      // contact / profile picture, or null
     boolean test;
-    boolean sysHidden;  // Android hides this content on the lock screen: show the app only
+    boolean sysHidden;
+    android.app.PendingIntent open;   // the notification's own tap action
+    boolean autoCancel;  // Android hides this content on the lock screen: show the app only
 }

@@ -133,6 +133,8 @@ public class NotifService extends NotificationListenerService {
         if (photo != null) it.photo = Icons.circle(photo, Math.round(180 * d));
         it.icon = Icons.appIcon(this, it.pkg, Math.round(160 * d));
         it.accent = Icons.accent(n.color, it.icon);
+        it.open = n.contentIntent;
+        it.autoCancel = (n.flags & Notification.FLAG_AUTO_CANCEL) != 0;
         it.count = countFor(it.pkg);
         if (it.count < 1) it.count = 1;
         return it;

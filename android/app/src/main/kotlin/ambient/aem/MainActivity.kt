@@ -27,6 +27,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,6 +67,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import io.github.suqi8.coui.kmp.basic.CardListPosition
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.icon.extended.ContactsCircle
+import io.github.suqi8.coui.kmp.icon.extended.Background
+import io.github.suqi8.coui.kmp.icon.extended.Messages
+import io.github.suqi8.coui.kmp.icon.extended.Timer
+import io.github.suqi8.coui.kmp.icon.extended.GridView
+import io.github.suqi8.coui.kmp.icon.extended.Rename
+import io.github.suqi8.coui.kmp.icon.extended.Forward
+import io.github.suqi8.coui.kmp.icon.extended.Lock
+import io.github.suqi8.coui.kmp.icon.extended.WorldClock
+import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.Send
+import io.github.suqi8.coui.kmp.icon.extended.ReplyAll
+import io.github.suqi8.coui.kmp.icon.extended.HorizontalSplit
+import io.github.suqi8.coui.kmp.icon.extended.Update
+import io.github.suqi8.coui.kmp.icon.extended.Settings
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.cardListPositionOf
 import io.github.suqi8.coui.kmp.blur.LocalBlurEnabled
@@ -116,20 +138,21 @@ private enum class Screen { Guide, Main, Content, Packs, Shape, Updates, Advance
 private fun test(ctx: Context, contact: Boolean) = Tester.send(ctx, contact)
 
 private val TESTS = listOf(
-    Tester.NOTE to "Send Test Notification",
-    Tester.MESSAGE to "Send Test Message",
-    Tester.STACK to "Send Stacked Notifications",
-    Tester.STACK_MSG to "Send Stacked Messages",
-    Tester.TWO_APPS to "Send From Two Apps",
+    Triple(Tester.NOTE, "Send Test Notification", COUIIcons.Send),
+    Triple(Tester.MESSAGE, "Send Test Message", COUIIcons.Messages),
+    Triple(Tester.STACK, "Send Stacked Notifications", COUIIcons.Layers),
+    Triple(Tester.STACK_MSG, "Send Stacked Messages", COUIIcons.ReplyAll),
+    Triple(Tester.TWO_APPS, "Send From Two Apps", COUIIcons.HorizontalSplit),
 )
 
 /** The five tests as rows of a group card, starting at row [from] of [total]. */
 @Composable
 private fun TestRows(from: Int, total: Int) {
     val ctx = LocalContext.current
-    TESTS.forEachIndexed { i, (kind, title) ->
+    TESTS.forEachIndexed { i, (kind, title, icon) ->
         ArrowPreference(
             title = title,
+            startAction = tile(icon, 0xFF0A84FF),
             cardListPosition = cardListPositionOf(from + i, total),
             onClick = { Tester.send(ctx, kind) },
         )
@@ -220,7 +243,8 @@ private fun PageList(content: LazyListScope.() -> Unit) {
 
 /** A switch bound to a saved setting. */
 @Composable
-private fun PrefSwitch(title: String, key: String, pos: CardListPosition, summary: String? = null, onChange: (Boolean) -> Unit = {}) {
+private fun PrefSwitch(title: String, key: String, pos: CardListPosition, summary: String? = null,
+                       icon: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
     var v by remember(key) { mutableStateOf(P.on(ctx, key)) }
     SwitchPreference(
@@ -228,6 +252,7 @@ private fun PrefSwitch(title: String, key: String, pos: CardListPosition, summar
         onCheckedChange = { v = it; P.set(ctx, key, it); onChange(it) },
         title = title,
         summary = summary,
+        startAction = icon,
         cardListPosition = pos,
     )
 }
@@ -329,22 +354,25 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             item {
                 GroupCard {
                     val n = 12
-                    PrefSwitch("Enabled", P.ENABLED, cardListPositionOf(0, n))
-                    PrefSwitch("Contact Photos", P.PHOTOS, cardListPositionOf(1, n))
-                    PrefSwitch("Blurred Background", P.BLUR, cardListPositionOf(2, n))
+                    PrefSwitch("Enabled", P.ENABLED, cardListPositionOf(0, n), icon = tile(COUIIcons.Ok, 0xFF34C759))
+                    PrefSwitch("Contact Photos", P.PHOTOS, cardListPositionOf(1, n), icon = tile(COUIIcons.ContactsCircle, 0xFF0A84FF))
+                    PrefSwitch("Blurred Background", P.BLUR, cardListPositionOf(2, n), icon = tile(COUIIcons.Background, 0xFF8E5CF7))
                     ArrowPreference(
                         title = "Show Content",
                         statusText = contentStatus,
+                        startAction = tile(COUIIcons.Messages, 0xFF30D158),
                         cardListPosition = cardListPositionOf(3, n),
                         onClick = { go(Screen.Content) },
                     )
                     SliderPreference(
                         value = timeout / 1000f,
                         onValueChange = {
-                            timeout = (it * 1000f / P.TIMEOUT_STEP).roundToInt() * P.TIMEOUT_STEP
+                            val nv = (it * 1000f / P.TIMEOUT_STEP).roundToInt() * P.TIMEOUT_STEP
+                            if (nv != timeout) tick(ctx)
+                            timeout = nv
                             P.timeout(ctx, timeout)
                         },
-                        title = "Timeout",
+                        title = "Timeout",                        startAction = tile(COUIIcons.Timer, 0xFFFF9500),
                         valueText = if (timeout % 1000 == 0) "${timeout / 1000} s" else "${timeout / 1000}.5 s",
                         valueRange = P.TIMEOUT_MIN / 1000f..P.TIMEOUT_MAX / 1000f,
                         steps = (P.TIMEOUT_MAX - P.TIMEOUT_MIN) / P.TIMEOUT_STEP - 1,
@@ -352,8 +380,8 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     )
                     SliderPreference(
                         value = iconSize.toFloat(),
-                        onValueChange = { iconSize = (it / 5f).roundToInt() * 5; P.iconSize(ctx, iconSize) },
-                        title = "Icon Size",
+                        onValueChange = { val nv = (it / 5f).roundToInt() * 5; if (nv != iconSize) tick(ctx); iconSize = nv; P.iconSize(ctx, iconSize) },
+                        title = "Icon Size",                        startAction = tile(COUIIcons.GridView, 0xFF5856D6),
                         valueText = "$iconSize%",
                         valueRange = P.ICON_MIN.toFloat()..P.ICON_MAX.toFloat(),
                         steps = (P.ICON_MAX - P.ICON_MIN) / 5 - 1,
@@ -361,24 +389,24 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     )
                     SliderPreference(
                         value = textSize.toFloat(),
-                        onValueChange = { textSize = (it / 5f).roundToInt() * 5; P.textSize(ctx, textSize) },
-                        title = "Text Size",
+                        onValueChange = { val nv = (it / 5f).roundToInt() * 5; if (nv != textSize) tick(ctx); textSize = nv; P.textSize(ctx, textSize) },
+                        title = "Text Size",                        startAction = tile(COUIIcons.Rename, 0xFF64748B),
                         valueText = "$textSize%",
                         valueRange = P.TEXT_MIN.toFloat()..P.TEXT_MAX.toFloat(),
                         steps = (P.TEXT_MAX - P.TEXT_MIN) / 5 - 1,
                         cardListPosition = cardListPositionOf(6, n),
                     )
-                    PrefSwitch("Dismiss on Raise", P.RAISE, cardListPositionOf(7, n))
-                    PrefSwitch("Return to Sleep", P.SLEEP, cardListPositionOf(8, n))
-                    PrefSwitch("Show with Smartwatch Connected", P.WATCH, cardListPositionOf(9, n))
+                    PrefSwitch("Dismiss on Raise", P.RAISE, cardListPositionOf(7, n), icon = tile(COUIIcons.Forward, 0xFFFF9F0A))
+                    PrefSwitch("Return to Sleep", P.SLEEP, cardListPositionOf(8, n), icon = tile(COUIIcons.Lock, 0xFF5E5CE6))
+                    PrefSwitch("Show with Smartwatch Connected", P.WATCH, cardListPositionOf(9, n), icon = tile(COUIIcons.WorldClock, 0xFF30B0C7))
                     ArrowPreference(
-                        title = "Icon Pack",
+                        title = "Icon Pack",                        startAction = tile(COUIIcons.Layers, 0xFFFF375F),
                         statusText = packName,
                         cardListPosition = cardListPositionOf(10, n),
                         onClick = { go(Screen.Packs) },
                     )
                     ArrowPreference(
-                        title = "Icon Shape",
+                        title = "Icon Shape",                        startAction = tile(COUIIcons.Favorites, 0xFFFF6B3D),
                         statusText = SHAPES.firstOrNull { it.first == shapeKey }?.second ?: "Squircle",
                         cardListPosition = cardListPositionOf(11, n),
                         onClick = { go(Screen.Shape) },
@@ -394,13 +422,13 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                 GroupCard {
                     val updateReady = remember(tick) { Updater.available(ctx) }
                     ArrowPreference(
-                        title = "Updates",
+                        title = "Updates",                        startAction = tile(COUIIcons.Update, 0xFF34C759),
                         statusText = if (updateReady) "Update available" else null,
                         cardListPosition = cardListPositionOf(0, 2),
                         onClick = { go(Screen.Updates) },
                     )
                     ArrowPreference(
-                        title = "Advanced",
+                        title = "Advanced",                        startAction = tile(COUIIcons.Settings, 0xFF8E8E93),
                         cardListPosition = cardListPositionOf(1, 2),
                         onClick = { go(Screen.Advanced) },
                     )
@@ -408,6 +436,28 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------- row icons + haptics
+
+/** The leading glyph of a settings row: a white icon on a coloured ColorOS squircle. */
+@Composable
+private fun IconTile(icon: ImageVector, color: Color) {
+    Box(Modifier.size(30.dp).background(color, SquircleShape(8.dp)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
+private fun tile(icon: ImageVector, color: Long): @Composable () -> Unit = { IconTile(icon, Color(color)) }
+
+/** A light tick for each slider step (Advanced > Slider Haptics). */
+private fun tick(ctx: Context) {
+    if (!P.on(ctx, P.SLIDER_HAPTIC)) return
+    val v = (ctx as? android.app.Activity)?.window?.decorView ?: return
+    v.performHapticFeedback(
+        if (android.os.Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+        else android.view.HapticFeedbackConstants.CLOCK_TICK,
+    )
 }
 
 // ---------------------------------------------------------------- hero
@@ -468,6 +518,14 @@ private fun Hero(pull: Float) {
     val glow = remember { try { Color(ctx.getColor(android.R.color.system_accent1_400)) } catch (_: Throwable) { Color(0xFF3D8BFF) } }
     val extra = with(LocalDensity.current) { pull.toDp() }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    val breath by androidx.compose.animation.core.rememberInfiniteTransition(label = "hero").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(5600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "breath",
+    )
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -480,14 +538,15 @@ private fun Hero(pull: Float) {
         drawRect(Color(0xFF050507))
         drawRect(
             androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(glow.copy(alpha = 0.40f), glow.copy(alpha = 0.10f), Color.Transparent),
+                listOf(glow.copy(alpha = 0.38f + 0.06f * breath), glow.copy(alpha = 0.10f), Color.Transparent),
                 center = center, radius = w * 0.58f,
             ),
         )
         val z = 1f + pull / 650f                    // the logo grows as you pull
         val r = 190.dp.toPx() * 0.27f * z
-        drawCircle(Color.White.copy(alpha = 0.18f), r, center)
-        drawCircle(Color.White.copy(alpha = 0.35f), r * 0.71f, center)
+        // a slow, barely-there breath: the outer rings swell a little and glow a touch brighter
+        drawCircle(Color.White.copy(alpha = 0.16f + 0.05f * breath), r * (1f + 0.03f * breath), center)
+        drawCircle(Color.White.copy(alpha = 0.33f + 0.04f * breath), r * 0.71f * (1f + 0.015f * breath), center)
         drawCircle(Color.White, r * 0.375f, center)
     }
 }
@@ -873,6 +932,7 @@ private val TUNE_GROUPS: List<Pair<String, List<Tune>>> = listOf(
 private fun TuningPage(back: () -> Unit) {
     val ctx = LocalContext.current
     var gen by remember { mutableIntStateOf(0) }   // bumped by Reset to re-read every value
+    var ver by remember { mutableIntStateOf(0) }   // bumped by every slider move: redraws the preview
     var askReset by remember { mutableStateOf(false) }
     if (askReset) Confirm("Reset Fine Tuning?", "Every Fine Tuning value goes back to its default.", "Reset", { P.resetTuning(ctx); gen++ }) { askReset = false }
     // Behind Noctis its own blur and dim are used instead of the Blurred Background ones
@@ -881,6 +941,7 @@ private fun TuningPage(back: () -> Unit) {
     }
     Page(title = "Fine Tuning", onBack = back, immersive = true) {
         PageList {
+            item { AmbientPreview(ver + gen * 1000, noctisWall) }
             TUNE_GROUPS.forEach { (group, tunes) ->
                 val note = when (group) {
                     "Blurred Background" -> if (noctisWall) "  ·  not used, Noctis is your wallpaper" else "  ·  in use"
@@ -895,7 +956,9 @@ private fun TuningPage(back: () -> Unit) {
                             SliderPreference(
                                 value = v.toFloat(),
                                 onValueChange = {
-                                    v = (it / t.step).roundToInt() * t.step
+                                    val nv = (it / t.step).roundToInt() * t.step
+                                    if (nv != v) { tick(ctx); ver++ }
+                                    v = nv
                                     P.tune(ctx, t.key, v)
                                 },
                                 title = t.title,
@@ -1038,6 +1101,95 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
     }
 }
 
+// ---------------------------------------------------------------- live preview
+
+/** A small ambient screen drawn with the current Fine Tuning values (blur, darkness, vignette, sizes, spacing). */
+@Composable
+private fun AmbientPreview(ver: Int, noctis: Boolean) {
+    val ctx = LocalContext.current
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    val sw = conf.screenWidthDp.toFloat()
+    val sh = conf.screenHeightDp.toFloat() + 80f   // + system bars: the ambient layer is full screen
+    val pw = 150f
+    val s = pw / sw
+    val ph = sh * s
+    val v = remember(ver) {
+        floatArrayOf(
+            P.tune(ctx, if (noctis) P.T_N_BLUR else P.T_BLUR).toFloat(),
+            P.tune(ctx, if (noctis) P.T_N_DIM else P.T_DARK) / 100f,
+            P.tune(ctx, P.T_VIG_EDGE) / 100f,
+            P.tune(ctx, P.T_VIG_WIDTH) / 1000f,
+            P.tune(ctx, P.T_VIG_CURVE) / 10f,
+            P.iconSize(ctx) / 100f * P.ICON_BASE,
+            P.textSize(ctx) / 100f * P.TEXT_BASE,
+            P.tune(ctx, P.T_GAP).toFloat(),
+        )
+    }
+    val wall = remember {
+        try {
+            val wc = android.app.WallpaperManager.getInstance(ctx).getWallpaperColors(android.app.WallpaperManager.FLAG_LOCK)
+                ?: android.app.WallpaperManager.getInstance(ctx).getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)
+            listOfNotNull(wc?.primaryColor, wc?.secondaryColor, wc?.tertiaryColor).map { Color(it.toArgb()) }
+        } catch (_: Throwable) { emptyList() }
+    }.ifEmpty { listOf(Color(0xFF6E56CF), Color(0xFF1E9E8F), Color(0xFFE0703A)) }
+    val iconPx = with(LocalDensity.current) { (112f * v[5] * s).dp.roundToPx().coerceAtLeast(8) }
+    val icon = remember(iconPx) {
+        val pkg = listOf("com.whatsapp", "org.telegram.messenger", "com.google.android.apps.messaging")
+            .firstOrNull { ctx.packageManager.getLaunchIntentForPackage(it) != null } ?: ctx.packageName
+        Icons.appIcon(ctx, pkg, iconPx).asImageBitmap()
+    }
+    val iconDp = 112f * v[5] * s
+    val frameDp = iconDp + v[7] * v[5] * s
+    Box(Modifier.fillMaxWidth().padding(bottom = PageDefaults.GroupSpacing), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        Box(
+            Modifier
+                .size(pw.dp, ph.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                .background(Color.Black),
+        ) {
+            // the lock screen behind, blurred
+            Canvas(Modifier.fillMaxSize().then(if (v[0] > 0f) Modifier.androidxBlur((v[0] * s).dp) else Modifier)) {
+                drawRect(wall[0])
+                drawCircle(wall.getOrElse(1) { wall[0] }, size.width * 0.55f, androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.3f))
+                drawCircle(wall.getOrElse(2) { wall[0] }, size.width * 0.5f, androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.72f))
+                drawRect(Color.Black.copy(alpha = 0.15f))
+            }
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = v[1])))
+            // vignette: brightness kept at the edge = 1 - edge darkness, eased back over the width
+            Canvas(Modifier.fillMaxSize()) {
+                val base = 1f - v[2]
+                val len = v[3] * size.width
+                fun stops(b: Float, extent: Float): Array<Pair<Float, Color>> = Array(9) { i ->
+                    val t = i / 8f
+                    val e = 1f - Math.pow((1f - t).toDouble(), v[4].toDouble()).toFloat()
+                    (t * len / extent).coerceIn(0f, 1f) to Color.Black.copy(alpha = (1f - (b + (1f - b) * e)).coerceIn(0f, 1f))
+                }
+                if (len > 0f) {
+                    val w = size.width; val h = size.height
+                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(*stops(base, w), startX = 0f, endX = w))
+                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(*stops(base, w), startX = w, endX = 0f))
+                    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(*stops(base, h), startY = 0f, endY = h))
+                    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(*stops((base - 0.1f).coerceAtLeast(0f), h), startY = h, endY = 0f))
+                }
+            }
+            // icon centred at 44% of the height, text below
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxWidth().padding(top = (ph * 0.44f - frameDp / 2f).coerceAtLeast(0f).dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(width = pw.dp, height = frameDp.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(iconDp.dp))
+                }
+                Text(text = "Hello from Ambient!", color = Color.White, fontSize = (16f * v[6] * s).sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
+                Text(text = "This is a test notification.", color = Color(0xFFA1A1A6), fontSize = (14f * v[6] * s).sp, maxLines = 2)
+            }
+        }
+    }
+}
+
+private fun Modifier.androidxBlur(r: androidx.compose.ui.unit.Dp): Modifier = this.blur(r)
+
 // ---------------------------------------------------------------- advanced
 
 @Composable
@@ -1083,6 +1235,15 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
             }
             item { SectionHeader("Unlock") }
             item { GroupCard { UnlockChoice() } }
+            item {
+                GroupCard {
+                    PrefSwitch(
+                        "Tap Icon to Open", P.TAP_OPEN, cardListPositionOf(0, 2),
+                        summary = "Tapping the app icon or photo unlocks (face, fingerprint or PIN) and opens that notification: the chat, the video... Tapping anywhere else just dismisses.",
+                    )
+                    PrefSwitch("Slider Haptics", P.SLIDER_HAPTIC, cardListPositionOf(1, 2), summary = "A light tick for each slider step.")
+                }
+            }
             item {
                 GroupCard {
                     ArrowPreference(

@@ -111,6 +111,11 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         lp.windowAnimations = 0;
 
         blurMode = P.on(this, P.BLUR);
+        // battery saver on: plain black (no blur, no vignette, no Noctis effects), like a system feature
+        if (blurMode && getSystemService(android.os.PowerManager.class).isPowerSaveMode()) {
+            blurMode = false;
+            P.log(this, "battery saver: black background");
+        }
         WindowManager wm = getSystemService(WindowManager.class);
         blurOk = blurMode && wm != null && wm.isCrossWindowBlurEnabled();
         inMs = Math.max(1, P.tune(this, P.T_IN));
@@ -264,7 +269,10 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         content.addView(label, lp(-6));
 
         root.setOnTouchListener((v, e) -> {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) userDismiss(e.getRawX(), e.getRawY());
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                if (onIcon(e.getRawX(), e.getRawY())) openTapped();
+                else userDismiss(e.getRawX(), e.getRawY());
+            }
             return true;
         });
         this.root = root;
@@ -626,6 +634,30 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
         });
         P.log(this, "dismiss " + (touched ? "touch " : "timeout ") + OUT_MS[best] + "ms");
         return true;
+    }
+
+    /** Is (x, y) on the icon or photo? */
+    private boolean onIcon(float x, float y) {
+        if (!P.on(this, P.TAP_OPEN) || item == null || leaving || imgFrame.getVisibility() != View.VISIBLE) return false;
+        int[] l = new int[2];
+        main.getLocationOnScreen(l);
+        float w = main.getWidth() * imgFrame.getScaleX(), hh = main.getHeight() * imgFrame.getScaleY(), pad = sx(10);
+        return x >= l[0] - pad && x <= l[0] + w + pad && y >= l[1] - pad && y <= l[1] + hh + pad;
+    }
+
+    /** Icon tapped: unlock with your usual method, then open that notification (the chat, the video...). */
+    private void openTapped() {
+        UnlockActivity.pendingOpen = item.open;
+        UnlockActivity.pendingCancel = item.autoCancel ? item.key : null;
+        try {
+            startActivity(new Intent(this, UnlockActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS));
+            P.log(this, "icon tapped: unlock, then open");
+        } catch (Throwable t) {
+            P.log(this, "unlock request failed: " + t);
+        }
+        touched = true;
+        dismiss(false);
     }
 
     /** Tap or raise: show the lock screen and (if on) ask ColorOS to unlock, which starts the face scan. */

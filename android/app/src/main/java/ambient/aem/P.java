@@ -27,6 +27,8 @@ final class P {
     static final String CLASSIC = "classic";
     static final String GUIDE_DONE = "guideDone";
     static final String UNLOCK = "unlockOnTap";
+    static final String TAP_OPEN = "tapOpen";
+    static final String SLIDER_HAPTIC = "sliderHaptic";
     static final String CONTENT_ALL = "contentAll";
     static final String CONTENT_OFF = "contentOff";
     static final String ICON_SIZE = "iconSize";
@@ -43,7 +45,7 @@ final class P {
 
     static boolean def(String key) {
         switch (key) {
-            case ENABLED: case PHOTOS: case CONTENT: case CONTENT_ALL: case RAISE: case SLEEP: case UNLOCK: return true;
+            case ENABLED: case PHOTOS: case CONTENT: case CONTENT_ALL: case RAISE: case SLEEP: case UNLOCK: case TAP_OPEN: case SLIDER_HAPTIC: return true;
             default: return false;
         }
     }
