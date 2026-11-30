@@ -109,7 +109,9 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         // Blur mode: the wallpaper is drawn behind this window (the locked screen behind an
         // occluding window can be black), blurred by the system when cross-window blur is on.
         if (blurMode) w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
-        scrim = new ColorDrawable(blurMode ? (blurOk ? 0x59000000 : 0x00000000) : 0x00000000);
+        // ShortLook's dark blur, measured over a pure white wallpaper: white comes out as grey 31/255,
+        // i.e. 88% black over the blur (alpha 224).
+        scrim = new ColorDrawable(blurMode && blurOk ? 0xE0000000 : 0x00000000);
         w.setBackgroundDrawable(scrim);
 
         buildViews();
@@ -192,7 +194,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         }
         if (blurMode) {
             // a short dark edge that melts the blurred wallpaper into the phone's black bezel
-            vignette = new Vignette(this, 30 * dp);
+            vignette = new Vignette(this);
             root.addView(vignette, new FrameLayout.LayoutParams(-1, -1));
         }
         shade = new View(this);
@@ -247,15 +249,16 @@ public class GlanceActivity extends Activity implements SensorEventListener {
 
     /** Dark gradient from the lock screen wallpaper's colours (no permission needed). */
     private android.graphics.drawable.Drawable wallpaperGlow() {
-        int a = 0xFF1C1C2E, b = 0xFF0E0E16, c = 0xFF000000;
+        int a = 0xFF1F1F1F, b = 0xFF1C1C1C, c = 0xFF191919;
         try {
             android.app.WallpaperManager wpm = android.app.WallpaperManager.getInstance(this);
             android.app.WallpaperColors wc = wpm.getWallpaperColors(android.app.WallpaperManager.FLAG_LOCK);
             if (wc == null) wc = wpm.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
             if (wc != null) {
-                a = dim(wc.getPrimaryColor().toArgb(), 0.55f);
-                b = dim(wc.getSecondaryColor() != null ? wc.getSecondaryColor().toArgb() : a, 0.40f);
-                c = dim(wc.getTertiaryColor() != null ? wc.getTertiaryColor().toArgb() : b, 0.25f);
+                // same 12% brightness as the measured ShortLook blur
+                a = dim(wc.getPrimaryColor().toArgb(), 0.122f);
+                b = dim(wc.getSecondaryColor() != null ? wc.getSecondaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.11f);
+                c = dim(wc.getTertiaryColor() != null ? wc.getTertiaryColor().toArgb() : wc.getPrimaryColor().toArgb(), 0.10f);
             }
         } catch (Throwable t) { P.log(this, "wallpaper colours failed: " + t); }
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{a, b, c});
@@ -263,10 +266,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     }
 
     private static int dim(int col, float v) {
-        float[] hsv = new float[3];
-        Color.colorToHSV(col, hsv);
-        hsv[2] = Math.min(hsv[2], 1f) * v;
-        return Color.HSVToColor(hsv);
+        return Color.rgb(Math.round(Color.red(col) * v), Math.round(Color.green(col) * v), Math.round(Color.blue(col) * v));
     }
 
     private TextView tv(float sp, int color, String face) {
@@ -559,42 +559,48 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     }
 
     /**
-     * Black at the very edge of the screen, clear [edge] px in, following the display's own rounded
-     * corners. Built once as a small alpha mask and drawn stretched (it is a soft gradient, so this
-     * costs nothing to draw per frame).
+     * ShortLook's edge vignette, measured from a screenshot over a pure white wallpaper: brightness
+     * is about half at the edge (0.52 at the top and sides, 0.42 at the bottom) and eases back to
+     * full 12.5% of the screen width in. Edges multiply, so the corners go to about a fifth.
+     * Built once as a quarter-resolution mask and drawn stretched (a soft gradient, free to draw).
      */
     static final class Vignette extends View {
-        private final float edge;
         private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
         private final android.graphics.Rect dst = new android.graphics.Rect();
         private android.graphics.Bitmap mask;
 
-        Vignette(Context c, float edge) {
-            super(c);
-            this.edge = edge;
-            paint.setColor(Color.BLACK);
+        Vignette(Context c) { super(c); }
+
+        /** Brightness factor at distance d (px) from an edge whose own factor is base. */
+        private static float ramp(float d, float len, float base) {
+            float t = d / len;
+            if (t >= 1f) return 1f;
+            if (t < 0f) t = 0f;
+            float e = 1f - (float) Math.pow(1f - t, 1.3);   // nearly linear, settles gently
+            return base + (1f - base) * e;
         }
 
         @Override
         protected void onSizeChanged(int w, int h, int ow, int oh) {
             if (w <= 0 || h <= 0) return;
-            float radius = 44 * getResources().getDisplayMetrics().density;
-            try {
-                WindowInsets in = getRootWindowInsets();
-                android.view.RoundedCorner rc = in == null ? null : in.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
-                if (rc != null && rc.getRadius() > 0) radius = rc.getRadius();
-            } catch (Throwable ignored) {}
-            float s = 0.25f;   // quarter-resolution mask, stretched smoothly
+            float s = 0.25f;
             int bw = Math.max(1, Math.round(w * s)), bh = Math.max(1, Math.round(h * s));
-            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ALPHA_8);
-            android.graphics.Canvas cv = new android.graphics.Canvas(b);
-            cv.drawColor(Color.BLACK);
-            android.graphics.Paint hole = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            hole.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT));
-            float e = edge * s, half = e * 0.5f, r = Math.max(0f, radius * s - half);
-            hole.setMaskFilter(new android.graphics.BlurMaskFilter(half, android.graphics.BlurMaskFilter.Blur.NORMAL));
-            cv.drawRoundRect(new android.graphics.RectF(half, half, bw - half, bh - half), r, r, hole);
-            mask = b;
+            float len = 0.125f * w;
+            float[] fx = new float[bw], fy = new float[bh];
+            for (int x = 0; x < bw; x++) {
+                float px = (x + 0.5f) / s;
+                fx[x] = ramp(px, len, 0.52f) * ramp(w - px, len, 0.52f);
+            }
+            for (int y = 0; y < bh; y++) {
+                float py = (y + 0.5f) / s;
+                fy[y] = ramp(py, len, 0.52f) * ramp(h - py, len, 0.42f);
+            }
+            int[] px = new int[bw * bh];
+            for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) {
+                int a = Math.round((1f - fx[x] * fy[y]) * 255f);
+                px[y * bw + x] = a << 24;   // black at that alpha
+            }
+            mask = android.graphics.Bitmap.createBitmap(px, bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
             dst.set(0, 0, w, h);
         }
 

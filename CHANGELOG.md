@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1
+- Blurred Background now matches ShortLook, measured from a ShortLook screenshot over a pure white wallpaper: the blur is darkened by 88% (white shows as grey 31/255), and the edge vignette halves the brightness at the edges, easing back over 12.5% of the screen width, with darker corners where the edges meet.
+
 ## 0.7.0
 - Follows Android's lock-screen privacy: when the system would hide a notification's content on the lock screen (hide sensitive content, notifications off on the lock screen, or an app's own lock-screen setting), Ambient shows only the app icon, its name and "Notification". No sender, photo or text.
 - Show Content: apps whose content Android hides are marked "Hidden by Android" and can't be switched on in Ambient.
