@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.10
+- Settings use your phone's accent colour (the system theme colour) for switches, sliders and other coloured parts, and follow it when you change it.
+
 ## 0.9.9
 - New 100% for Icon Size and Text Size: the icon is 30% bigger and the text 20% bigger than before. Saved sizes are converted, so an icon at 130% / text at 120% now reads 100% / 100%.
 

@@ -160,7 +160,16 @@ private fun SettingsApp(tick: Int) {
         if (screen == Screen.Guide) P.set(ctx, P.GUIDE_DONE, true)
         screen = if (screen == Screen.Log || screen == Screen.Tuning) Screen.Advanced else Screen.Main
     }
-    COUI17Theme(platformMaterials = true) {
+    // the phone's own accent colour (Material You / ColorOS theme colour) for switches, sliders, links
+    val accent = remember(tick) {
+        try {
+            io.github.tianli0.coui17.patterns.Accent(
+                Color(ctx.getColor(android.R.color.system_accent1_600)),
+                Color(ctx.getColor(android.R.color.system_accent1_300)),
+            )
+        } catch (_: Throwable) { io.github.tianli0.coui17.patterns.Accent.Blue }
+    }
+    COUI17Theme(accent = accent, platformMaterials = true) {
         BackHandler(enabled = screen != Screen.Main) { back() }
         Box(Modifier.fillMaxSize().background(pageContainerColor())) {
             CompositionLocalProvider(LocalBlurEnabled provides true) {
