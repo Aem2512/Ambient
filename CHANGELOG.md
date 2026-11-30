@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+- Rows that only show something (Installed, Latest...) or can't be used right now no longer have an arrow.
+- Icons on the Advanced and Updates pages.
+
 ## 1.3.0
 - Tap the app icon (or photo) to open: it unlocks with your usual method (face, fingerprint or PIN) and opens that notification, the chat, the video and so on. Tapping anywhere else still just dismisses. Advanced > Tap Icon to Open.
 - Battery saver: when it is on, Ambient automatically uses a plain black background (no blur, no vignette).

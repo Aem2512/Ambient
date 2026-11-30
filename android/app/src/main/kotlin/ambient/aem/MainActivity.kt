@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -92,7 +93,25 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.cardListPositionOf
 import io.github.suqi8.coui.kmp.blur.LocalBlurEnabled
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.ArrowPreference as CouiArrowPreference
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.icon.extended.Hide
+import io.github.suqi8.coui.kmp.icon.extended.Theme
+import io.github.suqi8.coui.kmp.icon.extended.Report
+import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.icon.extended.Unlock
+import io.github.suqi8.coui.kmp.icon.extended.Phone
+import io.github.suqi8.coui.kmp.icon.extended.Help
+import io.github.suqi8.coui.kmp.icon.extended.UploadCloud
+import io.github.suqi8.coui.kmp.icon.extended.Import
+import io.github.suqi8.coui.kmp.icon.extended.Reset
+import io.github.suqi8.coui.kmp.icon.extended.Notes
+import io.github.suqi8.coui.kmp.icon.extended.Copy
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.Download
+import io.github.suqi8.coui.kmp.icon.extended.Alarm
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
 import io.github.suqi8.coui.kmp.preference.SliderPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
@@ -450,6 +469,42 @@ private fun IconTile(icon: ImageVector, color: Color) {
 }
 
 private fun tile(icon: ImageVector, color: Long): @Composable () -> Unit = { IconTile(icon, Color(color)) }
+
+/**
+ * A settings row. Rows that do something get COUI's arrow; rows that only show a value
+ * (Installed, Latest...) or can't be used right now get no arrow.
+ */
+@Composable
+private fun ArrowPreference(
+    title: String,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    cardListPosition: CardListPosition = CardListPosition.None,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    statusText: String? = null,
+) {
+    if (onClick != null && enabled) {
+        CouiArrowPreference(title = title, summary = summary, startAction = startAction,
+            cardListPosition = cardListPosition, onClick = onClick, statusText = statusText)
+        return
+    }
+    BasicComponent(
+        title = title, summary = summary, startAction = startAction,
+        cardListPosition = cardListPosition, enabled = enabled,
+        endActions = if (statusText == null) null else ({
+            Text(
+                text = statusText,
+                modifier = Modifier.padding(start = 24.dp, end = 4.dp).widthIn(max = 162.dp).align(androidx.compose.ui.Alignment.CenterVertically),
+                style = COUITheme.textStyles.body2,
+                color = COUITheme.colorScheme.onSurfaceSecondary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }),
+    )
+}
 
 /** A light tick for each slider step (Advanced > Slider Haptics). */
 private fun tick(ctx: Context) {
@@ -1033,9 +1088,10 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
         PageList {
             item {
                 GroupCard {
-                    ArrowPreference(title = "Installed", statusText = current, cardListPosition = cardListPositionOf(0, 2))
+                    ArrowPreference(title = "Installed", statusText = current, startAction = tile(COUIIcons.Ok, 0xFF34C759), cardListPosition = cardListPositionOf(0, 2))
                     ArrowPreference(
                         title = "Latest",
+                        startAction = tile(COUIIcons.Update, 0xFF0A84FF),
                         statusText = latest ?: "Not checked yet",
                         summary = if (checked > 0) "Checked " + android.text.format.DateUtils.getRelativeTimeSpanString(checked) else null,
                         cardListPosition = cardListPositionOf(1, 2),
@@ -1046,12 +1102,14 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
                 GroupCard {
                     ArrowPreference(
                         title = "Check Now",
+                        startAction = tile(COUIIcons.Refresh, 0xFF0A84FF),
                         statusText = status,
                         cardListPosition = cardListPositionOf(0, 2),
                         onClick = { check() },
                     )
                     ArrowPreference(
                         title = if (available) "Download and Install $latest" else "Download and Install",
+                        startAction = tile(COUIIcons.Download, 0xFF30B0C7),
                         summary = if (available) "Downloads inside Ambient, checks it is signed with Ambient's key, then Android asks you to confirm." else "No update to install.",
                         statusText = progress,
                         enabled = available && !busy,
@@ -1074,6 +1132,7 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
                     val canNotify = remember(gen, notifyAsked, tick) { Updater.canNotify(ctx) }
                     ArrowPreference(
                         title = "Update Notifications",
+                        startAction = tile(COUIIcons.Alarm, 0xFFFF3B30),
                         summary = "One notification when an automatic check finds a new version.",
                         statusText = if (canNotify) "On" else "Allow",
                         cardListPosition = cardListPositionOf(0, 1),
@@ -1213,13 +1272,13 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
         PageList {
             item {
                 GroupCard {
-                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 3))
+                    PrefSwitch("Hide Icon and Profile Picture", P.HIDE_ICON, cardListPositionOf(0, 3), icon = tile(COUIIcons.Hide, 0xFF8E8E93))
                     PrefSwitch(
-                        "Classic Mode", P.CLASSIC, cardListPositionOf(1, 3),
+                        "Classic Mode", P.CLASSIC, cardListPositionOf(1, 3), icon = tile(COUIIcons.Theme, 0xFFAF52DE),
                         summary = "A full-screen window instead of a layer over the lock screen. Face and fingerprint unlock then wait until it is dismissed.",
                     )
                     PrefSwitch(
-                        "Debug Logging", P.DEBUG, cardListPositionOf(2, 3),
+                        "Debug Logging", P.DEBUG, cardListPositionOf(2, 3), icon = tile(COUIIcons.Report, 0xFFFF9500),
                         summary = "Only app names and events, never what a notification says. Erased when turned off.",
                     ) { on -> if (!on) P.clearLog(ctx) }
                 }
@@ -1228,6 +1287,7 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
                 GroupCard {
                     ArrowPreference(
                         title = "Fine Tuning",
+                        startAction = tile(COUIIcons.Tune, 0xFF0A84FF),
                         summary = "Blur, vignette, spacing and animation numbers",
                         cardListPosition = cardListPositionOf(0, 1),
                         onClick = { go(Screen.Tuning) },
@@ -1239,21 +1299,23 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
             item {
                 GroupCard {
                     PrefSwitch(
-                        "Tap Icon to Open", P.TAP_OPEN, cardListPositionOf(0, 2),
+                        "Tap Icon to Open", P.TAP_OPEN, cardListPositionOf(0, 2), icon = tile(COUIIcons.Unlock, 0xFF34C759),
                         summary = "Tapping the app icon or photo unlocks (face, fingerprint or PIN) and opens that notification: the chat, the video... Tapping anywhere else just dismisses.",
                     )
-                    PrefSwitch("Slider Haptics", P.SLIDER_HAPTIC, cardListPositionOf(1, 2), summary = "A light tick for each slider step.")
+                    PrefSwitch("Slider Haptics", P.SLIDER_HAPTIC, cardListPositionOf(1, 2), icon = tile(COUIIcons.Phone, 0xFF5E5CE6), summary = "A light tick for each slider step.")
                 }
             }
             item {
                 GroupCard {
                     ArrowPreference(
                         title = "Show Setup Guide",
+                        startAction = tile(COUIIcons.Help, 0xFF30B0C7),
                         cardListPosition = cardListPositionOf(0, 4),
                         onClick = { go(Screen.Guide) },
                     )
                     ArrowPreference(
                         title = "Back Up Settings",
+                        startAction = tile(COUIIcons.UploadCloud, 0xFF0A84FF),
                         summary = "Save every setting and Fine Tuning value to a file",
                         statusText = backupState,
                         cardListPosition = cardListPositionOf(1, 4),
@@ -1261,12 +1323,14 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
                     )
                     ArrowPreference(
                         title = "Import Backup",
+                        startAction = tile(COUIIcons.Import, 0xFF0A84FF),
                         statusText = importState,
                         cardListPosition = cardListPositionOf(2, 4),
                         onClick = { importL.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                     )
                     ArrowPreference(
                         title = "Reset App Settings",
+                        startAction = tile(COUIIcons.Reset, 0xFFFF3B30),
                         summary = "Every setting back to its default",
                         cardListPosition = cardListPositionOf(3, 4),
                         onClick = { askReset = true },
@@ -1276,9 +1340,10 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
             item { SectionHeader("Log") }
             item {
                 GroupCard {
-                    ArrowPreference(title = "Show Log", cardListPosition = cardListPositionOf(0, 3), onClick = { go(Screen.Log) })
+                    ArrowPreference(title = "Show Log", startAction = tile(COUIIcons.Notes, 0xFF8E8E93), cardListPosition = cardListPositionOf(0, 3), onClick = { go(Screen.Log) })
                     ArrowPreference(
                         title = "Copy Log",
+                        startAction = tile(COUIIcons.Copy, 0xFF8E8E93),
                         statusText = if (copied) "Copied" else null,
                         cardListPosition = cardListPositionOf(1, 3),
                         onClick = {
@@ -1289,6 +1354,7 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
                     )
                     ArrowPreference(
                         title = "Clear Log",
+                        startAction = tile(COUIIcons.Delete, 0xFFFF3B30),
                         statusText = if (cleared) "Cleared" else null,
                         cardListPosition = cardListPositionOf(2, 3),
                         onClick = { P.clearLog(ctx); cleared = true },
