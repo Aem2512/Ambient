@@ -48,6 +48,7 @@ final class Biometrics {
                 }
             }
         } catch (Throwable ignored) {}
-        return Math.abs(x - w / 2f) < w * 0.2f && y > h * 0.70f && y < h * 0.94f;
+        // sensors sit on the vertical centre line, lower half; their height varies by phone
+        return Math.abs(x - w / 2f) < w * 0.1f && y > h * 0.55f && y < h * 0.96f;
     }
 }

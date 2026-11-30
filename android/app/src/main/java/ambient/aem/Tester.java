@@ -14,44 +14,78 @@ import java.util.Random;
 final class Tester {
     private Tester() {}
 
-    static void send(Context c) { send(c, false); }
+    static final int NOTE = 0, MESSAGE = 1, STACK = 2, STACK_MSG = 3, TWO_APPS = 4;
 
     private static final String[] CHAT_APPS = {"com.whatsapp", "org.telegram.messenger", "com.android.mms",
             "com.google.android.apps.messaging", "org.thoughtcrime.securesms", "com.facebook.orca",
             "com.instagram.android", "com.discord", "com.snapchat.android"};
 
-    /** contact: a message from a person, with a contact photo and the chat app's icon as a badge. */
-    static void send(Context c, boolean contact) {
+    static void send(Context c, boolean contact) { send(c, contact ? MESSAGE : NOTE); }
+
+    /**
+     * Locks the phone, then plays a test: one notification, one message (photo + app badge), three
+     * stacking from one app, three stacking messages, or two apps one after the other.
+     */
+    static void send(Context c, int kind) {
         Context app = c.getApplicationContext();
         float dp = app.getResources().getDisplayMetrics().density;
+        PackageManager pm = app.getPackageManager();
+        List<ResolveInfo> apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        apps.removeIf(r -> r.activityInfo.packageName.equals(app.getPackageName()));
+        Random rnd = new Random();
+        String any = apps.isEmpty() ? app.getPackageName() : apps.get(rnd.nextInt(apps.size())).activityInfo.packageName;
+        String other = any;
+        for (int i = 0; i < 8 && other.equals(any) && apps.size() > 1; i++) other = apps.get(rnd.nextInt(apps.size())).activityInfo.packageName;
+        String chat = any;
+        for (String p : CHAT_APPS) if (pm.getLaunchIntentForPackage(p) != null) { chat = p; break; }
+
+        List<Item> seq = new java.util.ArrayList<>();
+        String hello = "Hello from Ambient!", body = "This is a test notification from Ambient.";
+        switch (kind) {
+            case MESSAGE:
+                seq.add(item(app, chat, "Jamie Bishop", "Are we still on for tonight?", "JB", 1, dp));
+                break;
+            case STACK:
+                for (int n = 1; n <= 3; n++) seq.add(item(app, any, hello, body, null, n, dp));
+                break;
+            case STACK_MSG:
+                seq.add(item(app, chat, "Jamie Bishop", "Are we still on for tonight?", "JB", 1, dp));
+                seq.add(item(app, chat, "Jamie Bishop", "I can pick you up at 8.", "JB", 2, dp));
+                seq.add(item(app, chat, "Alex Morgan", "Count me in too!", "AM", 3, dp));
+                break;
+            case TWO_APPS:
+                seq.add(item(app, any, hello, body, null, 1, dp));
+                seq.add(item(app, other, "Hello again!", "A notification from a second app.", null, 1, dp));
+                break;
+            default:
+                seq.add(item(app, any, hello, body, null, 1, dp));
+        }
+        P.log(app, "test " + kind + " with " + seq.size() + " notification(s)");
+        Handler h = new Handler(Looper.getMainLooper());
+        Runnable play = () -> {
+            for (int i = 0; i < seq.size(); i++) {
+                final Item it = seq.get(i);
+                h.postDelayed(() -> GlanceActivity.show(app, it), i * 1700L);
+            }
+        };
+        if (SleepService.sleep()) h.postDelayed(play, 1300);
+        else play.run();
+    }
+
+    private static Item item(Context app, String pkg, String title, String text, String initials, int count, float dp) {
+        PackageManager pm = app.getPackageManager();
         Item it = new Item();
         it.test = true;
-        PackageManager pm = app.getPackageManager();
-        Intent li = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> apps = pm.queryIntentActivities(li, 0);
-        apps.removeIf(r -> r.activityInfo.packageName.equals(app.getPackageName()));
-        String pkg = apps.isEmpty() ? app.getPackageName() : apps.get(new Random().nextInt(apps.size())).activityInfo.packageName;
-        if (contact) {
-            for (String chat : CHAT_APPS) {
-                if (pm.getLaunchIntentForPackage(chat) != null) { pkg = chat; break; }
-            }
-        }
         it.pkg = pkg;
         it.key = "test";
-        if (contact) {
-            it.title = "Jamie Bishop";
-            it.text = "Are we still on for tonight?";
-            it.photo = avatar("JB", Math.round(180 * dp));
-        } else {
-            it.title = "Hello from Ambient!";
-            it.text = "This is a test notification from Ambient.";
-        }
+        it.title = title;
+        it.text = text;
+        it.count = count;
+        if (initials != null) it.photo = avatar(initials, Math.round(180 * dp));
         try { it.label = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))); } catch (Exception e) { it.label = "Ambient"; }
         it.icon = Icons.appIcon(app, pkg, Math.round(160 * dp));
         it.accent = Icons.accent(0, it.icon);
-        P.log(app, (contact ? "contact test with " : "test with ") + pkg);
-        if (SleepService.sleep()) new Handler(Looper.getMainLooper()).postDelayed(() -> GlanceActivity.show(app, it), 1300);
-        else GlanceActivity.show(c, it);
+        return it;
     }
 
     /** A stand-in contact photo: soft gradient circle with initials. */

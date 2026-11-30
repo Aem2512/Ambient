@@ -110,6 +110,48 @@ private enum class Screen { Guide, Main, Content, Packs, Shape, Advanced, Tuning
 
 private fun test(ctx: Context, contact: Boolean) = Tester.send(ctx, contact)
 
+private val TESTS = listOf(
+    Tester.NOTE to "Send Test Notification",
+    Tester.MESSAGE to "Send Test Message",
+    Tester.STACK to "Send Stacked Notifications",
+    Tester.STACK_MSG to "Send Stacked Messages",
+    Tester.TWO_APPS to "Send From Two Apps",
+)
+
+/** The five tests as rows of a group card, starting at row [from] of [total]. */
+@Composable
+private fun TestRows(from: Int, total: Int) {
+    val ctx = LocalContext.current
+    TESTS.forEachIndexed { i, (kind, title) ->
+        ArrowPreference(
+            title = title,
+            cardListPosition = cardListPositionOf(from + i, total),
+            onClick = { Tester.send(ctx, kind) },
+        )
+    }
+}
+
+/** A confirmation window (resets). */
+@Composable
+private fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.foundation.layout.Column(
+            Modifier
+                .fillMaxWidth()
+                .background(pageContainerColor(), androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                .padding(top = 22.dp, bottom = 6.dp),
+        ) {
+            Text(text = title, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 24.dp))
+            Text(text = text, fontSize = 14.sp, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp))
+            GroupCard(bottom = 10.dp) {
+                ArrowPreference(title = action, cardListPosition = cardListPositionOf(0, 2), onClick = { onConfirm(); onDismiss() })
+                ArrowPreference(title = "Cancel", cardListPosition = cardListPositionOf(1, 2), onClick = onDismiss)
+            }
+        }
+    }
+}
+
 @Composable
 private fun SettingsApp(tick: Int) {
     val ctx = LocalContext.current
@@ -328,17 +370,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             }
             item {
                 GroupCard {
-                    ArrowPreference(
-                        title = "Send Test Notification",
-                        cardListPosition = cardListPositionOf(0, 2),
-                        onClick = { test(ctx, false) },
-                    )
-                    ArrowPreference(
-                        title = "Send Test Message",
-                        summary = "From a contact, with photo and app badge",
-                        cardListPosition = cardListPositionOf(1, 2),
-                        onClick = { test(ctx, true) },
-                    )
+                    TestRows(0, TESTS.size)
                 }
             }
             item {
@@ -735,6 +767,8 @@ private val TUNE_GROUPS: List<Pair<String, List<Tune>>> = listOf(
 private fun TuningPage(back: () -> Unit) {
     val ctx = LocalContext.current
     var gen by remember { mutableIntStateOf(0) }   // bumped by Reset to re-read every value
+    var askReset by remember { mutableStateOf(false) }
+    if (askReset) Confirm("Reset Fine Tuning?", "Every Fine Tuning value goes back to its default.", "Reset", { P.resetTuning(ctx); gen++ }) { askReset = false }
     // Behind Noctis its own blur and dim are used instead of the Blurred Background ones
     val noctisWall = remember {
         try { android.app.WallpaperManager.getInstance(ctx).wallpaperInfo?.packageName == "voidzen.aem" } catch (_: Throwable) { false }
@@ -770,20 +804,11 @@ private fun TuningPage(back: () -> Unit) {
             }
             item {
                 GroupCard {
-                    ArrowPreference(
-                        title = "Send Test Notification",
-                        cardListPosition = cardListPositionOf(0, 3),
-                        onClick = { test(ctx, false) },
-                    )
-                    ArrowPreference(
-                        title = "Send Test Message",
-                        cardListPosition = cardListPositionOf(1, 3),
-                        onClick = { test(ctx, true) },
-                    )
+                    TestRows(0, TESTS.size + 1)
                     ArrowPreference(
                         title = "Reset to Defaults",
-                        cardListPosition = cardListPositionOf(2, 3),
-                        onClick = { P.resetTuning(ctx); gen++ },
+                        cardListPosition = cardListPositionOf(TESTS.size, TESTS.size + 1),
+                        onClick = { askReset = true },
                     )
                 }
             }
@@ -795,7 +820,17 @@ private fun TuningPage(back: () -> Unit) {
 
 @Composable
 private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () -> Unit) {
-    var armed by remember { mutableStateOf(false) }
+    var askReset by remember { mutableStateOf(false) }
+    var backupState by remember { mutableStateOf<String?>(null) }
+    var importState by remember { mutableStateOf<String?>(null) }
+    val ctx0 = LocalContext.current
+    val exportL = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) backupState = if (Backup.write(ctx0, uri)) "Saved" else "Failed" }
+    val importL = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) importState = if (Backup.read(ctx0, uri)) "Imported" else "Not an Ambient backup" }
+    if (askReset) Confirm("Reset App Settings?", "Every setting and Fine Tuning value goes back to its default, and the setup guide shows again.", "Reset", resetAll) { askReset = false }
     val ctx = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     var cleared by remember { mutableStateOf(false) }
@@ -830,15 +865,27 @@ private fun AdvancedPage(back: () -> Unit, go: (Screen) -> Unit, resetAll: () ->
                 GroupCard {
                     ArrowPreference(
                         title = "Show Setup Guide",
-                        cardListPosition = cardListPositionOf(0, 2),
+                        cardListPosition = cardListPositionOf(0, 4),
                         onClick = { go(Screen.Guide) },
                     )
                     ArrowPreference(
+                        title = "Back Up Settings",
+                        summary = "Save every setting and Fine Tuning value to a file",
+                        statusText = backupState,
+                        cardListPosition = cardListPositionOf(1, 4),
+                        onClick = { exportL.launch("ambient-settings.json") },
+                    )
+                    ArrowPreference(
+                        title = "Import Backup",
+                        statusText = importState,
+                        cardListPosition = cardListPositionOf(2, 4),
+                        onClick = { importL.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    )
+                    ArrowPreference(
                         title = "Reset App Settings",
-                        summary = if (armed) "Tap again to reset every setting" else "Every setting back to its default",
-                        statusText = if (armed) "Tap again" else null,
-                        cardListPosition = cardListPositionOf(1, 2),
-                        onClick = { if (armed) resetAll() else armed = true },
+                        summary = "Every setting back to its default",
+                        cardListPosition = cardListPositionOf(3, 4),
+                        onClick = { askReset = true },
                     )
                 }
             }

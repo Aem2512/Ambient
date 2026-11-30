@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.8
+- New Fine Tuning defaults: blur 25 dp, darkness 60%, vignette edge 70%, width 30%, falloff 1.5, icon to text 20 dp, dismiss on timeout 360 ms, dismiss on touch 240 ms (slider ranges unchanged).
+- Advanced: Back Up Settings and Import Backup (a JSON file you choose). Resets now ask for confirmation.
+- Three more tests: Stacked Notifications, Stacked Messages, and From Two Apps.
+- Fingerprint area: a narrow vertical strip down the middle of the lower screen (when the phone does not publish the sensor position).
+
 ## 0.9.7
 - Tap, raise, fingerprint and face unlock now dismiss quickly (230 ms by default, Fine Tuning > Dismiss on Touch). The timeout keeps its own duration (Dismiss on Timeout).
 - When Ambient goes away into the lock screen, the whole layer fades as one, blur and darkening included, in sync with the chosen duration.

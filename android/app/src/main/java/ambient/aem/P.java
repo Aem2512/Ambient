@@ -87,17 +87,17 @@ final class P {
 
     static int tuneDefault(String key) {
         switch (key) {
-            case T_BLUR: return 30;        // dp
-            case T_DARK: return 82;        // % black over the blur
-            case T_VIG_EDGE: return 60;    // % darkness right at the screen edge
-            case T_VIG_WIDTH: return 125;  // tenths of a % of screen width (12.5%)
-            case T_VIG_CURVE: return 13;   // falloff exponent x10 (lower stays dark longer near the edge)
+            case T_BLUR: return 25;        // dp
+            case T_DARK: return 60;        // % black over the blur
+            case T_VIG_EDGE: return 70;    // % darkness right at the screen edge
+            case T_VIG_WIDTH: return 300;  // tenths of a % of screen width (30%)
+            case T_VIG_CURVE: return 15;   // falloff exponent x10 (lower stays dark longer near the edge)
             case T_N_BLUR: return 5;       // dp, behind Noctis
             case T_N_DIM: return 25;       // %, behind Noctis
-            case T_GAP: return 16;         // dp between icon and text
+            case T_GAP: return 20;         // dp between icon and text
             case T_IN: return 560;         // ms, appear
-            case T_OUT: return 380;        // ms, dismiss on timeout
-            case T_TOUCH: return 230;      // ms, dismiss on tap / raise / fingerprint / face
+            case T_OUT: return 360;        // ms, dismiss on timeout
+            case T_TOUCH: return 240;      // ms, dismiss on tap / raise / fingerprint / face
             default: return 0;
         }
     }
