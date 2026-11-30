@@ -2,7 +2,7 @@ package ambient.aem;
 
 import android.content.Context;
 import android.content.res.Resources;
-import android.hardware.fingerprint.FingerprintManager;
+import android.hardware.biometrics.BiometricManager;
 
 /** Which unlock Ambient asks for, and where the in-display fingerprint sensor is. */
 final class Biometrics {
@@ -10,12 +10,14 @@ final class Biometrics {
 
     static final String FACE = "face", FINGER = "finger";
 
-    /** Is a fingerprint enrolled? (Face unlock on ColorOS is not visible to apps.) */
-    @SuppressWarnings("deprecation")
+    /**
+     * Is a fingerprint enrolled? Checked as "a strong biometric is set up": on ColorOS that is the
+     * fingerprint, since its face unlock is not a strong (or app-visible) biometric.
+     */
     static boolean hasFingerprint(Context c) {
         try {
-            FingerprintManager fm = c.getSystemService(FingerprintManager.class);
-            return fm != null && fm.isHardwareDetected() && fm.hasEnrolledFingerprints();
+            BiometricManager bm = c.getSystemService(BiometricManager.class);
+            return bm != null && bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
         } catch (Throwable t) {
             return false;
         }
