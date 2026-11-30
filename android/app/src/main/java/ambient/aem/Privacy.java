@@ -3,7 +3,6 @@ package ambient.aem;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.content.Context;
-import android.os.Build;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.StatusBarNotification;
@@ -32,7 +31,6 @@ final class Privacy {
         int vis = ov != Ranking.VISIBILITY_NO_OVERRIDE ? ov : n.visibility;
         if (vis == Notification.VISIBILITY_SECRET) return true;       // the app marked it secret
         if (vis == Notification.VISIBILITY_PRIVATE && globalHidesSensitive(c)) return true;
-        if (Build.VERSION.SDK_INT >= 35 && r != null && r.hasSensitiveContent()) return true;   // e.g. one-time codes
         return false;
     }
 

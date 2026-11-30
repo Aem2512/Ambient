@@ -23,7 +23,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import io.github.tianli0.coui17.patterns.LocalIsDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -471,12 +481,36 @@ private fun ShapePage(back: () -> Unit) {
                             title = name,
                             summary = if (key == "original") "As each app draws it" else null,
                             selected = key == cur,
+                            startAction = { ShapeGlyph(key) },
                             onClick = { cur = key; P.iconShape(ctx, key) },
                             cardListPosition = cardListPositionOf(i, SHAPES.size),
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+/** A thin outline of an icon shape; Original is dashed (every app draws its own). */
+@Composable
+private fun ShapeGlyph(key: String) {
+    val col = (if (LocalIsDarkTheme.current) Color.White else Color.Black).copy(alpha = 0.78f)
+    Canvas(Modifier.size(24.dp)) {
+        val s = size.minDimension
+        val w = 1.6.dp.toPx()
+        val inner = s - w
+        if (key == "original") {
+            drawRoundRect(
+                color = col,
+                topLeft = Offset(w / 2, w / 2),
+                size = Size(inner, inner),
+                cornerRadius = CornerRadius(s * 0.2f),
+                style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(s * 0.15f, s * 0.11f))),
+            )
+        } else {
+            val path = Icons.shapePath(key, inner.roundToInt()).asComposePath()
+            translate(w / 2, w / 2) { drawPath(path, col, style = Stroke(width = w)) }
         }
     }
 }
