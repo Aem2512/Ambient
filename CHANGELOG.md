@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.9
+- New 100% for Icon Size and Text Size: the icon is 30% bigger and the text 20% bigger than before. Saved sizes are converted, so an icon at 130% / text at 120% now reads 100% / 100%.
+
 ## 0.9.8
 - New Fine Tuning defaults: blur 25 dp, darkness 60%, vignette edge 70%, width 30%, falloff 1.5, icon to text 20 dp, dismiss on timeout 360 ms, dismiss on touch 240 ms (slider ranges unchanged).
 - Advanced: Back Up Settings and Import Backup (a JSON file you choose). Resets now ask for confirmation.

@@ -96,8 +96,8 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         super.onCreate(b);
         live = this;
         dp = getResources().getDisplayMetrics().density;
-        k = P.iconSize(this) / 100f;
-        kt = P.textSize(this) / 100f;
+        k = P.iconSize(this) / 100f * P.ICON_BASE;   // 100% = the owner's 130% of the old base
+        kt = P.textSize(this) / 100f * P.TEXT_BASE;  // 100% = the owner's 120% of the old base
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         Window w = getWindow();

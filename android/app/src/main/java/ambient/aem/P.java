@@ -56,9 +56,22 @@ final class P {
     /** Timeout in ms (half-second steps; older versions stored whole seconds under "timeout"). */
     static int timeout(Context c) { return sp(c).getInt("timeoutMs", sp(c).getInt(TIMEOUT, 5) * 1000); }
     static void timeout(Context c, int ms) { sp(c).edit().putInt("timeoutMs", ms).apply(); }
-    static int iconSize(Context c) { return sp(c).getInt(ICON_SIZE, 100); }
+    /** 100% today is 130% (icon) and 120% (text) of the first sizes. */
+    static final float ICON_BASE = 1.3f, TEXT_BASE = 1.2f;
+
+    /** Values saved before the new 100% are converted once, so nothing changes size on update. */
+    private static void migrateSizes(Context c) {
+        SharedPreferences s = sp(c);
+        if (s.getBoolean("sizesV2", false)) return;
+        SharedPreferences.Editor e = s.edit().putBoolean("sizesV2", true);
+        if (s.contains(ICON_SIZE)) e.putInt(ICON_SIZE, Math.max(ICON_MIN, Math.round(s.getInt(ICON_SIZE, 100) / ICON_BASE / 5f) * 5));
+        if (s.contains(TEXT_SIZE)) e.putInt(TEXT_SIZE, Math.max(TEXT_MIN, Math.round(s.getInt(TEXT_SIZE, 100) / TEXT_BASE / 5f) * 5));
+        e.commit();
+    }
+
+    static int iconSize(Context c) { migrateSizes(c); return sp(c).getInt(ICON_SIZE, 100); }
     static void iconSize(Context c, int pct) { sp(c).edit().putInt(ICON_SIZE, pct).apply(); }
-    static int textSize(Context c) { return sp(c).getInt(TEXT_SIZE, 100); }
+    static int textSize(Context c) { migrateSizes(c); return sp(c).getInt(TEXT_SIZE, 100); }
     static void textSize(Context c, int pct) { sp(c).edit().putInt(TEXT_SIZE, pct).apply(); }
 
     static java.util.Set<String> contentOff(Context c) {

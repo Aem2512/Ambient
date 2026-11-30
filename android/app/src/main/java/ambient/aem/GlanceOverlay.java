@@ -97,8 +97,8 @@ final class GlanceOverlay extends android.content.ContextWrapper implements Sens
 
     private void create(Item it) {
         dp = getResources().getDisplayMetrics().density;
-        k = P.iconSize(this) / 100f;
-        kt = P.textSize(this) / 100f;
+        k = P.iconSize(this) / 100f * P.ICON_BASE;   // 100% = the owner's 130% of the old base
+        kt = P.textSize(this) / 100f * P.TEXT_BASE;  // 100% = the owner's 120% of the old base
         wmgr = getSystemService(WindowManager.class);
         lp = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
