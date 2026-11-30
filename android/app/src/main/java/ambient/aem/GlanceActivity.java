@@ -81,7 +81,7 @@ public class GlanceActivity extends Activity implements SensorEventListener {
     private ValueAnimator anim, revealAnim;
     private int lastBlur = -1;
     private float bgIn;
-    private boolean leaving;
+    private boolean leaving, waved;
 
     private SensorManager sm;
     private float[] base;
@@ -123,6 +123,16 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         armTimeout();
 
         sm = getSystemService(SensorManager.class);
+        if (blurMode) {
+            // once laid out, ask a live wallpaper (Noctis) for one wave from the icon
+            content.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    content.getViewTreeObserver().removeOnPreDrawListener(this);
+                    content.post(GlanceActivity.this::sendWave);
+                    return true;
+                }
+            });
+        }
         P.log(this, "shown " + it.pkg + (blurMode ? (blurOk ? " (system blur)" : " (system blur off, wallpaper-colour glow)") : " (black)"));
     }
 
@@ -487,6 +497,27 @@ public class GlanceActivity extends Activity implements SensorEventListener {
         finish();
         if (android.os.Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0);
         else overridePendingTransition(0, 0);
+    }
+
+    /** Wallpaper command: a live wallpaper that knows it (Noctis) rings a wave out from the icon. */
+    private void sendWave() {
+        if (waved) return;
+        waved = true;
+        View decor = getWindow().getDecorView();
+        int x = decor.getWidth() / 2, y = decor.getHeight() / 2;
+        if (imgFrame.getVisibility() == View.VISIBLE) {
+            int[] l = new int[2];
+            content.getLocationOnScreen(l);
+            x = l[0] + imgFrame.getLeft() + imgFrame.getWidth() / 2;
+            y = l[1] + imgFrame.getTop() + imgFrame.getHeight() / 2;
+        }
+        try {
+            android.app.WallpaperManager.getInstance(this)
+                    .sendWallpaperCommand(decor.getWindowToken(), "ambient.wave", x, y, 0, null);
+            P.log(this, "wave sent at " + x + "," + y);
+        } catch (Throwable t) {
+            P.log(this, "wave failed: " + t);
+        }
     }
 
     // ---------------------------------------------------------------- raise to dismiss

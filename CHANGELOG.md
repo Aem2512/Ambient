@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.0
+- Works with Noctis: with Blurred Background on and Noctis as your live wallpaper, the moment a notification wakes the screen one slow, bright ring spreads out from the app icon. Needs Noctis 1.2.8. Other wallpapers simply ignore it.
+
 ## 0.4.0
 - Blurred Background fixed: the wallpaper is now drawn behind the ambient screen and blurred by the system. If the system's blur is off (battery saver, reduced effects), a soft glow in your wallpaper's own colours is used instead.
 - Size is now two sliders: Icon Size and Text Size. The icon and contact photo are bigger by default, the title a bit smaller.
